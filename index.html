@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ばねの伸び 実験シート</title>
+<meta name="description" content="理科の授業で使う「おもりの質量とばねの伸び」の実験結果共有シート。先生がおもりの値や軸、グラフの種類（点と直線を自動で描く／生徒が定規を使って手で直線を引く）を設定すると、生徒の画面に即座に反映される。生徒は表に伸びを入力し、グラフに点が自動で打たれる。先生は全班の結果を一つのグラフと表で見られる。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Zen+Maru+Gothic:wght@700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1424);--ink:light-dark(#141a2b,#e8edfb);--muted:light-dark(#5a6478,#9aa6c2);--band:light-dark(#1f3fa8,#18307f);--accent:#ff5a36;--paper:light-dark(#ffffff,#121b30);--card:light-dark(#f2f5fb,#162038);--line:light-dark(#d4dcea,#2b3858);--grid:light-dark(#a9c4ea,#33507f);--grid2:light-dark(#e1ebf8,#1c2a46);--pen:light-dark(#1b2a6b,#b7c8ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "BIZ UDPGothic",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Zen Maru Gothic","BIZ UDPGothic",sans-serif;line-height:1.1;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--line);background:var(--paper);font-weight:700}
+button[aria-pressed=true]{background:var(--band);color:#fff;border-color:var(--band)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+input[type=text],input[type=number],textarea{font-size:16px;min-height:44px;padding:8px 10px;border-radius:8px;border:1.5px solid var(--line);background:var(--paper);width:100%}
+.wrap{max-width:1240px;margin:0 auto;padding:0 18px}
+.scroll{overflow-x:auto}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--band);color:#fff}
+header .wrap{display:flex;gap:20px;align-items:center;padding-block:22px}
+header .txt{flex:1}
+header h1{font-size:clamp(28px,4.4vw,46px);font-weight:900}
+.badge{display:inline-block;margin-top:10px;padding:4px 12px;border-radius:99px;background:rgba(255,255,255,.16);font-size:14px;font-weight:700}
+.badge.lock{background:var(--accent)}
+.spring{width:96px;flex:none}
+#status{font-size:13px;color:var(--muted);padding-block:6px}
+nav.tabs{display:flex;gap:8px;flex-wrap:wrap;padding-block:12px}
+</style>
+<header><div class="wrap">
+  <div class="txt">
+    <h1 id="title">ばねの伸びとおもりの質量</h1>
+    <span class="badge" id="role">読み込み中…</span>
+    <span class="badge" id="modeBadge"></span>
+    <span class="badge lock" id="lockBadge" hidden>入力締め切り</span>
+  </div>
+  <svg class="spring" viewBox="0 0 120 170" aria-hidden="true">
+    <rect x="8" y="4" width="104" height="9" rx="3" fill="#fff"/>
+    <polyline points="60,13 60,24 38,30 82,38 38,46 82,54 38,62 82,70 38,78 82,86 60,92 60,104" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+    <rect x="36" y="104" width="48" height="42" rx="7" fill="#ff5a36"/>
+    <text x="60" y="131" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">50 g</text>
+    <path d="M104 18 V98 M99 24 L104 16 L109 24 M99 92 L104 100 L109 92" stroke="#fff" stroke-width="2" fill="none" opacity=".7"/>
+  </svg>
+</div></header>
+
+
+<style>
+#home{padding-block:24px 40px}
+.homegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:20px}
+.big{font-size:22px;letter-spacing:.08em;text-transform:uppercase;text-align:center}
+.primary{background:var(--band);color:#fff;border-color:var(--band)}
+#rooms{list-style:none;padding:0;margin:12px 0 0}
+#rooms li{margin-bottom:8px}#rooms a{display:flex;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;background:var(--paper);border:1.5px solid var(--line);color:inherit;text-decoration:none}
+.bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:12px 16px;border-radius:12px;background:var(--card);margin-bottom:6px}
+.bar .code{font-family:"Zen Maru Gothic",sans-serif;font-size:30px;font-weight:900;letter-spacing:.12em;color:var(--band)}
+.bar .link{font-size:13px;color:var(--muted);overflow-wrap:anywhere;flex:1}
+.foot{padding:20px 18px 40px;font-size:13px;color:var(--muted)}
+.foot button{min-height:36px;font-size:13px}
+</style>
+<section id="home" class="wrap" hidden>
+  <div class="homegrid">
+    <div class="card">
+      <h2>生徒：授業に参加する</h2>
+      <p class="hint" style="margin:0 0 12px">先生から聞いた授業コードを入れてください。</p>
+      <form id="joinF"><label class="f">授業コード<input type="text" id="joinCode" class="big" maxlength="6" autocomplete="off" placeholder="ABC123"></label>
+      <button class="primary" style="width:100%">参加する</button></form>
+    </div>
+    <div class="card">
+      <h2>先生：授業を作る</h2>
+      <div id="tOut"><p class="hint" style="margin:0 0 12px">Google アカウントでログインすると、授業を作って設定できます。</p><button id="gLogin" class="primary">Google でログイン</button></div>
+      <div id="tIn" hidden><p class="hint" id="tWho" style="margin:0 0 12px"></p><button id="newRoom" class="primary">新しい授業を作る</button> <button id="logout">ログアウト</button><ul id="rooms"></ul></div>
+    </div>
+  </div>
+</section>
+<div class="wrap" id="barWrap" hidden><div class="bar"><span>授業コード</span><span class="code" id="rCode"></span><span class="link" id="rLink"></span><button id="copyLink">リンクをコピー</button></div></div>
+<div class="wrap">
+  <div id="status"></div>
+  <nav class="tabs" id="tabs" hidden>
+    <button data-tab="set" aria-pressed="true">設定</button>
+    <button data-tab="ov" aria-pressed="false">みんなの結果</button>
+    <button data-tab="stu" aria-pressed="false">生徒の画面（確認用）</button>
+  </nav>
+</div>
+
+<style>
+.note{background:var(--card);border-left:5px solid var(--accent);padding:12px 16px;border-radius:8px;margin-bottom:16px;white-space:pre-wrap}
+.work{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:20px;align-items:start;padding-bottom:28px}
+@media(max-width:820px){.work{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border-radius:14px;padding:16px}
+.card h2{font-size:20px;margin-bottom:10px}
+label.f{display:block;font-weight:700;font-size:14px;margin-bottom:12px}
+label.f input,label.f textarea{margin-top:4px;font-weight:400}
+table{border-collapse:collapse;width:100%}
+#tbl th,#tbl td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:center}
+#tbl thead th{font-size:14px;color:var(--muted)}
+#tbl tbody th{font-size:18px;font-variant-numeric:tabular-nums}
+#tbl input{text-align:center;font-size:18px}
+#tbl input[aria-invalid=true]{border-color:var(--accent)}
+#kout{margin:12px 0 0;font-size:15px}
+#kout b{color:var(--accent);font-size:20px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.graph{width:100%;height:auto;display:block;background:var(--paper);border-radius:10px;border:1px solid var(--line);user-select:none;-webkit-user-select:none}
+.graph.draw{touch-action:none}
+.hint{font-size:13px;color:var(--muted);margin:8px 0 0}
+.g2{stroke:var(--grid2);stroke-width:1}.g1{stroke:var(--grid);stroke-width:1.2}.ax{stroke:var(--ink);stroke-width:2}
+.tl{fill:var(--muted);font-size:14px}.at{fill:var(--ink);font-size:15px;font-weight:700}
+.fit{stroke-width:2.5;stroke-dasharray:9 6;fill:none}
+.stk,.cur{fill:none;stroke:var(--pen);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.hit{fill:none;stroke:transparent;stroke-width:20;stroke-linecap:round}
+.erase .hit{cursor:pointer}.erase .hit:hover+.stk{stroke:var(--accent)}
+.pt{stroke:var(--paper);stroke-width:2}
+.rb{fill:rgba(255,206,84,.42);stroke:#b98a22;stroke-width:1.5;cursor:move}
+.rt{stroke:#6e5210;stroke-width:1;pointer-events:none}
+.rh{fill:#ffce54;stroke:#6e5210;stroke-width:1.5;cursor:grab}
+</style>
+<section id="stu" class="wrap" hidden>
+  <div class="note" id="note" hidden></div>
+  <div class="work">
+    <div class="card">
+      <label class="f">班・名前<input type="text" id="sname" placeholder="例：3班 山田・佐藤" maxlength="40" disabled></label>
+      <h2>結果の表</h2>
+      <table id="tbl"><thead><tr><th id="thx"></th><th id="thy"></th></tr></thead><tbody></tbody></table>
+      <p id="kout"></p>
+    </div>
+    <div class="card">
+      <h2>グラフ</h2>
+      <div class="tools" id="tools" hidden>
+        <button id="tPen" aria-pressed="true">ペン</button>
+        <button id="tEr" aria-pressed="false">消しゴム</button>
+        <button id="tRu" aria-pressed="false">定規</button>
+        <button id="tUndo">元に戻す</button>
+        <button id="tClr">線を全部消す</button>
+      </div>
+      <svg id="gs" class="graph" role="img" aria-label="自分のグラフ"></svg>
+      <p class="hint" id="ghint"></p>
+    </div>
+  </div>
+</section>
+
+<style>
+.ovgrid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;align-items:start;padding-bottom:28px}
+@media(max-width:900px){.ovgrid{grid-template-columns:minmax(0,1fr)}}
+#tall th,#tall td{border-bottom:1px solid var(--line);padding:8px;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+#tall th:first-child,#tall td:first-child{text-align:left}
+#tall tbody tr{cursor:pointer}
+#tall tbody tr:hover,#tall tbody tr.sel{background:light-dark(#e6ecfa,#1f2c4c)}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px}
+.empty{color:var(--muted);padding:20px 0}
+</style>
+<section id="ov" class="wrap" hidden>
+  <h2 style="font-size:28px;margin:4px 0 14px">みんなの結果</h2>
+  <div class="ovgrid">
+    <div class="card">
+      <svg id="ga" class="graph" role="img" aria-label="全班の結果をまとめたグラフ"></svg>
+      <div class="scroll" style="margin-top:14px"><table id="tall"></table></div>
+      <p class="empty" id="ovEmpty">まだ結果がありません。生徒が入力すると、ここに自動で出てきます。</p>
+    </div>
+    <div class="card">
+      <h2 id="dTitle">班ごとのグラフ</h2>
+      <svg id="gd" class="graph" role="img" aria-label="選んだ班のグラフ"></svg>
+      <p class="hint">表の行を押すと、その班のグラフ（手で引いた線も）が表示されます。</p>
+    </div>
+  </div>
+</section>
+
+<style>
+.setgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px;padding-bottom:28px}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.opt{display:flex;gap:12px;align-items:flex-start;padding:12px;border-radius:10px;border:1.5px solid var(--line);background:var(--paper);margin-bottom:10px;cursor:pointer}
+.opt input{width:22px;height:22px;margin:2px 0 0;flex:none;accent-color:var(--band)}
+.opt b{display:block}.opt span{font-size:14px;color:var(--muted)}
+#clrAll.warn{background:var(--accent);color:#fff;border-color:var(--accent)}
+</style>
+<section id="set" class="wrap" hidden>
+  <form class="setgrid" id="form">
+    <div class="card">
+      <h2>実験の内容</h2>
+      <label class="f">タイトル<input type="text" id="f-title" maxlength="60"></label>
+      <label class="f">おもりの値（カンマ区切り）<input type="text" id="f-w" placeholder="0, 10, 20, 30, 40, 50"></label>
+      <div class="row2">
+        <label class="f">横軸の名前<input type="text" id="f-xn" maxlength="20"></label>
+        <label class="f">単位<input type="text" id="f-xu" maxlength="8"></label>
+        <label class="f">縦軸の名前<input type="text" id="f-yn" maxlength="20"></label>
+        <label class="f">単位<input type="text" id="f-yu" maxlength="8"></label>
+        <label class="f">横軸の最大<input type="number" id="f-xmax" min="0" step="any"></label>
+        <label class="f">縦軸の最大<input type="number" id="f-ymax" min="0" step="any"></label>
+      </div>
+      <button type="button" id="fitAxes">軸をデータに合わせる</button>
+    </div>
+    <div class="card">
+      <h2>グラフの種類</h2>
+      <label class="opt"><input type="radio" name="mode" value="auto" id="f-auto"><div><b>自動で描く</b><span>表に入れると点が打たれ、原点を通る直線も自動で引かれます。</span></div></label>
+      <label class="opt"><input type="radio" name="mode" value="hand" id="f-hand"><div><b>生徒が手で引く</b><span>点は自動。直線は生徒がペンと定規で引きます。</span></div></label>
+      <label class="opt"><input type="checkbox" id="f-reveal"><div><b>答え合わせ</b><span>手で引くモードでも、自動の直線（点線）と傾きを重ねて見せます。</span></div></label>
+    </div>
+    <div class="card">
+      <h2>生徒の画面</h2>
+      <label class="opt"><input type="checkbox" id="f-share"><div><b>みんなの結果を見せる</b><span>他の班の表とグラフが生徒の画面の下に出ます。</span></div></label>
+      <label class="opt"><input type="checkbox" id="f-lock"><div><b>入力を締め切る</b><span>表の入力と線を引くのを止めます。</span></div></label>
+      <label class="f">生徒へのメッセージ<textarea id="f-note" rows="3" maxlength="300" placeholder="例：0 g のときの長さを基準にして、伸びを書こう"></textarea></label>
+      <button type="button" id="clrAll">全員の結果を消去</button>
+    </div>
+  </form>
+</section>
+
+<div class="foot wrap" id="foot" hidden><a href="./">トップへ</a> · <button id="tLogin">先生としてログイン</button></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,309 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInAnonymously, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
+import { getFirestore, doc, collection, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where, getDocs, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
+import { firebaseConfig } from "./firebase-config.js";
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const DEF = { title: 'ばねの伸びとおもりの質量', weights: [0, 10, 20, 30, 40, 50], xName: 'おもりの質量', xUnit: 'g', yName: 'ばねの伸び', yUnit: 'cm', xMax: 60, yMax: 10, mode: 'auto', reveal: false, share: true, lock: false, note: '' };
+const COLORS = ['#ff5a36', '#2f6fe0', '#d99a00', '#9b4dff', '#0aa39a', '#e8457c', '#6b7a90', '#3a9d4a'];
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+let cfg = { ...DEF }, fs = null, auth = null, me = null, code = null, isT = false, results = {}, own = { name: '', values: {}, strokes: [] };
+let ownReady = false, cfgReady = false, tab = 'set', sel = null, tool = 'pen', hist = [];
+const R = { x: 330, y: 250, a: -28, len: 430, hh: 28, on: false };
+const W = 640, H = 500, M = { l: 66, r: 20, t: 20, b: 58 }, PW = W - M.l - M.r, PH = H - M.t - M.b;
+const X = x => M.l + x / cfg.xMax * PW, Y = y => M.t + PH - y / cfg.yMax * PH;
+const iX = px => (px - M.l) / PW * cfg.xMax, iY = py => (M.t + PH - py) / PH * cfg.yMax;
+const r4 = n => Math.round(n * 1e4) / 1e4;
+const isNum = v => v !== '' && v != null && isFinite(+v);
+const fmt = n => String(+(+n).toPrecision(3));
+const status = t => { $('#status').textContent = t || '' };
+function nice(max) { const r = max / 6, p = 10 ** Math.floor(Math.log10(r)), m = r / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p }
+const pts = v => cfg.weights.filter(w => isNum(v?.[w])).map(w => [w, +v[w]]);
+function fitK(v) { let a = 0, b = 0; for (const [x, y] of pts(v)) { a += x * y; b += x * x } return b > 0 ? a / b : null }
+
+/* ---------- graph ---------- */
+function Graph(svg) {
+  const id = svg.id;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = `<defs><clipPath id="c-${id}"><rect x="${M.l}" y="${M.t}" width="${PW}" height="${PH}"/></clipPath></defs><g class="base"></g><g class="fits" clip-path="url(#c-${id})"></g><g class="ink" clip-path="url(#c-${id})"></g><path class="cur" clip-path="url(#c-${id})"/><g class="pts"></g><g class="rul"></g>`;
+  const L = n => svg.querySelector('.' + n);
+  return {
+    svg, L, render(o) {
+      const xs = nice(cfg.xMax), ys = nice(cfg.yMax); let g = `<rect x="${M.l}" y="${M.t}" width="${PW}" height="${PH}" fill="var(--paper)"/>`;
+      for (let i = 0; i * xs / 5 <= cfg.xMax + 1e-9; i++) { const x = X(i * xs / 5); g += `<line class="${i % 5 ? 'g2' : 'g1'}" x1="${x}" x2="${x}" y1="${M.t}" y2="${M.t + PH}"/>`; if (i % 5 == 0) g += `<text class="tl" x="${x}" y="${M.t + PH + 22}" text-anchor="middle">${fmt(i * xs / 5)}</text>` }
+      for (let i = 0; i * ys / 5 <= cfg.yMax + 1e-9; i++) { const y = Y(i * ys / 5); g += `<line class="${i % 5 ? 'g2' : 'g1'}" x1="${M.l}" x2="${M.l + PW}" y1="${y}" y2="${y}"/>`; if (i % 5 == 0 && i) g += `<text class="tl" x="${M.l - 8}" y="${y + 5}" text-anchor="end">${fmt(i * ys / 5)}</text>` }
+      g += `<text class="tl" x="${M.l - 8}" y="${M.t + PH + 18}" text-anchor="end">0</text>`;
+      g += `<line class="ax" x1="${M.l}" x2="${M.l + PW}" y1="${M.t + PH}" y2="${M.t + PH}"/><line class="ax" x1="${M.l}" x2="${M.l}" y1="${M.t}" y2="${M.t + PH}"/>`;
+      g += `<text class="at" x="${M.l + PW / 2}" y="${H - 10}" text-anchor="middle">${esc(cfg.xName)}〔${esc(cfg.xUnit)}〕</text>`;
+      g += `<text class="at" transform="translate(20 ${M.t + PH / 2}) rotate(-90)" text-anchor="middle">${esc(cfg.yName)}〔${esc(cfg.yUnit)}〕</text>`;
+      L('base').innerHTML = g;
+      let f = '', p = '';
+      for (const s of o.sets) {
+        if (s.fit) { const k = fitK(s.values); if (k != null) f += `<line class="fit" stroke="${s.color}" x1="${X(0)}" y1="${Y(0)}" x2="${X(cfg.xMax)}" y2="${Y(k * cfg.xMax)}"/>` }
+        for (const [x, y] of pts(s.values)) if (x <= cfg.xMax * 1.02 && y <= cfg.yMax * 1.02) p += `<circle class="pt" cx="${X(x)}" cy="${Y(y)}" r="${s.r || 6}" fill="${s.color}"/>`;
+      }
+      L('fits').innerHTML = f; L('pts').innerHTML = p;
+      let k = ''; (o.strokes || []).forEach((s, i) => { const d = pathD(s); k += `<path class="hit" data-i="${i}" d="${d}"/><path class="stk" d="${d}"/>` });
+      L('ink').innerHTML = k; L('ink').classList.toggle('erase', !!o.erase);
+    }
+  };
+}
+function pathD(s) { const a = s.p || []; let d = ''; for (let i = 0; i + 1 < a.length; i += 2) d += (i ? 'L' : 'M') + r4(X(+a[i])) + ' ' + r4(Y(+a[i + 1])); return d }
+
+const gs = Graph($('#gs')), ga = Graph($('#ga')), gd = Graph($('#gd'));
+
+/* ---------- ruler + drawing on own graph ---------- */
+const svgS = $('#gs');
+const canDraw = () => cfg.mode === 'hand' && !cfg.lock && ownReady;
+function sp(e) { const pt = svgS.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(svgS.getScreenCTM().inverse()) }
+const rad = () => R.a * Math.PI / 180;
+function loc(p) { const dx = p.x - R.x, dy = p.y - R.y, c = Math.cos(-rad()), s = Math.sin(-rad()); return { x: dx * c - dy * s, y: dx * s + dy * c } }
+function wld(lx, ly) { const c = Math.cos(rad()), s = Math.sin(rad()); return { x: R.x + lx * c - ly * s, y: R.y + lx * s + ly * c } }
+const hx = () => R.len / 2 + 20;
+function drawRuler() {
+  const g = gs.L('rul');
+  if (!(R.on && canDraw())) { g.innerHTML = ''; return }
+  const h = R.len / 2; let t = '';
+  for (let i = 0; i <= R.len; i += 8) { const x = -h + i, n = i % 40 == 0 ? 13 : 6; t += `M${x} ${-R.hh}v${n}M${x} ${R.hh}v${-n}` }
+  g.innerHTML = `<g transform="translate(${r4(R.x)} ${r4(R.y)}) rotate(${r4(R.a)})"><rect class="rb" x="${-h}" y="${-R.hh}" width="${R.len}" height="${R.hh * 2}" rx="5"/><path class="rt" d="${t}"/><circle class="rh" cx="${hx()}" cy="0" r="15"/><circle class="rh" cx="${-hx()}" cy="0" r="15"/><path class="rt" d="M${hx() - 6} -4 a7 7 0 1 1 0 8M${-hx() + 6} 4 a7 7 0 1 1 0 -8" fill="none"/></g>`;
+}
+let drag = null;
+svgS.addEventListener('pointerdown', e => {
+  if (!canDraw() || e.button > 0) return;
+  const p = sp(e);
+  if (R.on) {
+    const a = wld(hx(), 0), b = wld(-hx(), 0);
+    if (Math.hypot(p.x - a.x, p.y - a.y) < 24) drag = { m: 'rot', f: 0 };
+    else if (Math.hypot(p.x - b.x, p.y - b.y) < 24) drag = { m: 'rot', f: 180 };
+    else {
+      const q = loc(p), h = R.len / 2;
+      if (Math.abs(q.x) <= h && Math.abs(q.y) <= R.hh) drag = { m: 'move', dx: p.x - R.x, dy: p.y - R.y };
+      else if (tool === 'pen' && Math.abs(q.x) <= h + 10 && Math.abs(q.y) - R.hh < 30) { const ey = q.y < 0 ? -R.hh - 2 : R.hh + 2, s = wld(Math.max(-h, Math.min(h, q.x)), ey); drag = { m: 'rule', ey, a: s, b: s } }
+    }
+  }
+  if (!drag) {
+    if (tool === 'eraser') { const t = e.target.closest?.('[data-i]'); if (t) { pushHist(); own.strokes.splice(+t.dataset.i, 1); commit() } return }
+    if (own.strokes.length >= 60) { status('線が多すぎます。いくつか消してから引いてください。'); return }
+    drag = { m: 'free', p: [p] };
+  }
+  svgS.setPointerCapture(e.pointerId); e.preventDefault();
+});
+svgS.addEventListener('pointermove', e => {
+  if (!drag) return; const p = sp(e), cur = gs.L('cur');
+  if (drag.m === 'rot') { R.a = Math.atan2(p.y - R.y, p.x - R.x) * 180 / Math.PI + drag.f; drawRuler() }
+  else if (drag.m === 'move') { R.x = Math.max(0, Math.min(W, p.x - drag.dx)); R.y = Math.max(0, Math.min(H, p.y - drag.dy)); drawRuler() }
+  else if (drag.m === 'rule') { const h = R.len / 2, q = loc(p); drag.b = wld(Math.max(-h, Math.min(h, q.x)), drag.ey); cur.setAttribute('d', `M${drag.a.x} ${drag.a.y}L${drag.b.x} ${drag.b.y}`) }
+  else { const l = drag.p[drag.p.length - 1]; if (Math.hypot(p.x - l.x, p.y - l.y) > 2.5 && drag.p.length < 400) { drag.p.push(p); cur.setAttribute('d', 'M' + drag.p.map(q => q.x + ' ' + q.y).join('L')) } }
+});
+function endDrag() {
+  if (!drag) return; const d = drag; drag = null; gs.L('cur').setAttribute('d', '');
+  if (d.m === 'rule' && Math.hypot(d.b.x - d.a.x, d.b.y - d.a.y) > 6) { pushHist(); own.strokes.push({ t: 'l', p: [iX(d.a.x), iY(d.a.y), iX(d.b.x), iY(d.b.y)].map(r4) }); commit() }
+  if (d.m === 'free' && d.p.length > 1) { pushHist(); own.strokes.push({ t: 'f', p: d.p.flatMap(q => [r4(iX(q.x)), r4(iY(q.y))]) }); commit() }
+}
+svgS.addEventListener('pointerup', endDrag); svgS.addEventListener('pointercancel', endDrag);
+function pushHist() { hist.push(JSON.stringify(own.strokes)); if (hist.length > 40) hist.shift() }
+function commit() { renderOwn(); saveOwn() }
+function setTool(t) { tool = t; $('#tPen').setAttribute('aria-pressed', t === 'pen'); $('#tEr').setAttribute('aria-pressed', t === 'eraser'); renderOwn() }
+$('#tPen').onclick = () => setTool('pen'); $('#tEr').onclick = () => setTool('eraser');
+$('#tRu').onclick = () => { R.on = !R.on; $('#tRu').setAttribute('aria-pressed', R.on); drawRuler() };
+$('#tUndo').onclick = () => { if (!hist.length || !canDraw()) return; own.strokes = JSON.parse(hist.pop()); commit() };
+let clrT = 0;
+$('#tClr').onclick = e => {
+  if (!canDraw() || !own.strokes.length) return; const b = e.currentTarget;
+  if (Date.now() - clrT < 4000) { pushHist(); own.strokes = []; commit(); b.textContent = '線を全部消す'; clrT = 0 }
+  else { clrT = Date.now(); b.textContent = 'もう一度押すと消えます'; setTimeout(() => { b.textContent = '線を全部消す' }, 4000) }
+};
+
+/* ---------- saving ---------- */
+function saver(write) {
+  let pend = null, busy = false, t;
+  async function flush() {
+    if (busy || !pend) return; busy = true; const d = pend; pend = null;
+    try { await write(d); status('') } catch (err) { console.error(err); status('保存できませんでした。通信状態を確認してください。') }
+    busy = false; if (pend) flush()
+  }
+  return d => { if (!fs || !code) return; pend = d; clearTimeout(t); t = setTimeout(flush, 500) }
+}
+const saveOwnD = saver(d => setDoc(doc(fs, 'rooms', code, 'results', me.uid), d));
+const saveCfgD = saver(d => updateDoc(doc(fs, 'rooms', code), { cfg: d }));
+const saveOwn = () => { if (ownReady) saveOwnD({ name: own.name, values: own.values, strokes: own.strokes, at: Date.now() }) };
+
+/* ---------- student panel ---------- */
+let tblKey = '';
+function buildTable() {
+  const key = cfg.weights.join(',');
+  $('#thx').textContent = `${cfg.xName}〔${cfg.xUnit}〕`; $('#thy').textContent = `${cfg.yName}〔${cfg.yUnit}〕`;
+  if (key !== tblKey) {
+    tblKey = key;
+    $('#tbl tbody').innerHTML = cfg.weights.map((w, i) => `<tr><th>${esc(fmt(w))}</th><td><input type="text" inputmode="decimal" id="v-${i}" data-w="${esc(w)}" aria-label="${esc(fmt(w))}${esc(cfg.xUnit)}のときの${esc(cfg.yName)}"></td></tr>`).join('');
+    fillTable()
+  }
+  document.querySelectorAll('#tbl input').forEach(i => i.disabled = cfg.lock || !ownReady);
+}
+function fillTable() { document.querySelectorAll('#tbl input').forEach(i => { if (i !== document.activeElement) { const v = own.values[i.dataset.w]; i.value = isNum(v) ? v : '' } }) }
+$('#tbl').addEventListener('input', e => {
+  const i = e.target; if (!i.dataset.w) return;
+  const s = i.value.replace(/[０-９．－]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/。/g, '.').trim();
+  if (s === '') { delete own.values[i.dataset.w]; i.removeAttribute('aria-invalid') }
+  else if (isNum(s)) { own.values[i.dataset.w] = +s; i.removeAttribute('aria-invalid') }
+  else { i.setAttribute('aria-invalid', 'true'); return }
+  own.values = { ...own.values }; renderOwn(); saveOwn()
+});
+$('#tbl').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id?.startsWith('v-')) { e.preventDefault(); const n = $('#v-' + (+e.target.id.slice(2) + 1)); n ? n.focus() : e.target.blur() } });
+$('#sname').addEventListener('input', e => { own.name = e.target.value; saveOwn() });
+function renderOwn() {
+  const hand = cfg.mode === 'hand', showFit = !hand || cfg.reveal;
+  gs.render({ sets: [{ color: COLORS[0], values: own.values, fit: showFit }], strokes: hand ? own.strokes : [], erase: hand && tool === 'eraser' });
+  drawRuler();
+  svgS.classList.toggle('draw', canDraw());
+  const k = fitK(own.values);
+  $('#kout').innerHTML = showFit && k != null ? `グラフの傾き：<b>${esc(fmt(k))}</b> ${esc(cfg.yUnit)} / ${esc(cfg.xUnit)}<br><span class="hint">${esc(cfg.xUnit)}を1増やすと、${esc(cfg.yName)}がこれだけ増えます。</span>` : '';
+  $('#ghint').textContent = cfg.lock ? '入力は締め切られました。' : hand ? (tool === 'eraser' ? '消したい線を押してください。' : '点に合わせて、直線を引こう。「定規」を出して、定規のふちに沿ってなぞるとまっすぐ引けます。定規はドラッグで移動、両端の丸で回転。') : '表に数字を入れると、点と直線が自動で描かれます。';
+}
+
+/* ---------- overview ---------- */
+function list() { return Object.entries(results).map(([id, r]) => ({ id, r })).sort((a, b) => (a.r.name || '').localeCompare(b.r.name || '', 'ja')) }
+function renderOv() {
+  const L = list(), fit = cfg.mode === 'auto' || cfg.reveal || isT;
+  ga.render({ sets: L.map((x, i) => ({ color: COLORS[i % COLORS.length], values: x.r.values, fit, r: 5 })) });
+  $('#ovEmpty').hidden = L.length > 0;
+  $('#tall').hidden = !L.length;
+  $('#tall').innerHTML = L.length ? `<thead><tr><th>班</th>${cfg.weights.map(w => `<th>${esc(fmt(w))}${esc(cfg.xUnit)}</th>`).join('')}${fit ? '<th>傾き</th>' : ''}</tr></thead><tbody>${L.map((x, i) => { const k = fitK(x.r.values); return `<tr data-id="${esc(x.id)}" class="${x.id === sel ? 'sel' : ''}"><td><span class="dot" style="background:${COLORS[i % COLORS.length]}"></span>${esc(x.r.name || '名前なし')}</td>${cfg.weights.map(w => `<td>${isNum(x.r.values?.[w]) ? esc(fmt(x.r.values[w])) : '–'}</td>`).join('')}${fit ? `<td>${k != null ? esc(fmt(k)) : '–'}</td>` : ''}</tr>` }).join('')}</tbody>` : '';
+  const s = L.find(x => x.id === sel) || L[0], i = s ? L.indexOf(s) : 0;
+  $('#dTitle').textContent = s ? (s.r.name || '名前なし') + ' のグラフ' : '班ごとのグラフ';
+  gd.render({ sets: s ? [{ color: COLORS[i % COLORS.length], values: s.r.values, fit: cfg.mode === 'auto' || cfg.reveal }] : [], strokes: s && cfg.mode === 'hand' ? s.r.strokes : [] });
+}
+$('#tall').addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); if (tr) { sel = tr.dataset.id; renderOv() } });
+
+/* ---------- settings ---------- */
+const F = id => document.getElementById(id);
+function fillForm() {
+  const set = (id, v) => { const e = F(id); if (e !== document.activeElement) e.type === 'checkbox' || e.type === 'radio' ? e.checked = v : e.value = v };
+  set('f-title', cfg.title); set('f-w', cfg.weights.join(', ')); set('f-xn', cfg.xName); set('f-xu', cfg.xUnit); set('f-yn', cfg.yName); set('f-yu', cfg.yUnit);
+  set('f-xmax', cfg.xMax); set('f-ymax', cfg.yMax); set('f-auto', cfg.mode === 'auto'); set('f-hand', cfg.mode === 'hand');
+  set('f-reveal', cfg.reveal); set('f-share', cfg.share); set('f-lock', cfg.lock); set('f-note', cfg.note);
+}
+function readForm() {
+  const ws = [...new Set(F('f-w').value.replace(/[０-９．]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).split(/[,、，\s]+/).filter(isNum).map(Number))].sort((a, b) => a - b).slice(0, 20);
+  const pos = (id, d) => { const v = +F(id).value; return v > 0 ? v : d };
+  cfg = {
+    ...cfg, title: F('f-title').value || DEF.title, weights: ws.length ? ws : cfg.weights, xName: F('f-xn').value, xUnit: F('f-xu').value, yName: F('f-yn').value, yUnit: F('f-yu').value,
+    xMax: pos('f-xmax', cfg.xMax), yMax: pos('f-ymax', cfg.yMax), mode: F('f-hand').checked ? 'hand' : 'auto', reveal: F('f-reveal').checked, share: F('f-share').checked, lock: F('f-lock').checked, note: F('f-note').value
+  };
+}
+$('#form').addEventListener('input', () => { if (!cfgReady || !isT) return; readForm(); apply(); saveCfgD(cfg) });
+$('#form').addEventListener('submit', e => e.preventDefault());
+$('#fitAxes').onclick = () => {
+  if (!cfgReady || !isT) return; const up = m => { const s = nice(m * 1.1); return Math.ceil(m * 1.1 / s) * s };
+  const mx = Math.max(...cfg.weights, 1); let my = 0; for (const r of Object.values(results)) for (const [, y] of pts(r.values)) my = Math.max(my, y);
+  cfg = { ...cfg, xMax: up(mx), yMax: my > 0 ? up(my) : cfg.yMax }; fillForm(); apply(); saveCfgD(cfg)
+};
+let caT = 0;
+$('#clrAll').onclick = async e => {
+  const b = e.currentTarget; if (!fs || !isT) return;
+  if (Date.now() - caT > 4000) { caT = Date.now(); b.classList.add('warn'); b.textContent = '本当に消す？もう一度押す'; setTimeout(() => { b.classList.remove('warn'); b.textContent = '全員の結果を消去' }, 4000); return }
+  caT = 0; b.classList.remove('warn'); b.textContent = '消去中…';
+  try { for (const id of Object.keys(results)) await deleteDoc(doc(fs, 'rooms', code, 'results', id)); own = { ...own, values: {}, strokes: [] }; hist = []; fillTable(); renderOwn(); status('全員の結果を消去しました。') }
+  catch (err) { console.error(err); status('消去できませんでした。') }
+  b.textContent = '全員の結果を消去'
+};
+
+/* ---------- view ---------- */
+function apply() {
+  document.title = cfg.title; $('#title').textContent = cfg.title;
+  $('#modeBadge').textContent = cfg.mode === 'hand' ? 'グラフ：手で引く' : 'グラフ：自動';
+  $('#lockBadge').hidden = !cfg.lock;
+  $('#note').hidden = !cfg.note; $('#note').textContent = cfg.note;
+  $('#tools').hidden = cfg.mode !== 'hand' || cfg.lock;
+  $('#sname').disabled = !ownReady || cfg.lock;
+  buildTable(); renderOwn(); renderOv(); showView();
+  if (isT) fillForm();
+}
+function showView() {
+  const inRoom = !!code;
+  $('#home').hidden = inRoom; $('#barWrap').hidden = !(inRoom && isT); $('#foot').hidden = !inRoom || isT;
+  $('#modeBadge').hidden = !inRoom; if (!inRoom) $('#lockBadge').hidden = true;
+  $('#tabs').hidden = !(inRoom && isT);
+  document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-pressed', x.dataset.tab === tab));
+  if (!inRoom) { $('#set').hidden = $('#stu').hidden = $('#ov').hidden = true; return }
+  if (isT) { $('#set').hidden = tab !== 'set'; $('#ov').hidden = tab !== 'ov'; $('#stu').hidden = tab !== 'stu' }
+  else { $('#set').hidden = true; $('#stu').hidden = false; $('#ov').hidden = !cfg.share }
+}
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; tab = b.dataset.tab; showView() });
+
+/* ---------- home: join / teacher login ---------- */
+const go = c => { location.href = '?c=' + encodeURIComponent(c) };
+$('#joinF').addEventListener('submit', e => { e.preventDefault(); const c = $('#joinCode').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length === 6) go(c); else status('授業コードは6文字です。') });
+async function googleLogin() {
+  try { if (auth.currentUser?.isAnonymous) await signOut(auth); await signInWithPopup(auth, new GoogleAuthProvider()) }
+  catch (err) { console.error(err); status('ログインできませんでした：' + (err.code || '')) }
+}
+$('#gLogin').onclick = googleLogin;
+$('#tLogin').onclick = async () => { await googleLogin(); location.reload() };
+$('#logout').onclick = async () => { await signOut(auth); location.href = './' };
+$('#newRoom').onclick = async () => {
+  if (!me || me.isAnonymous) return;
+  try {
+    let c = '';
+    for (let n = 0; n < 5; n++) {
+      c = Array.from(crypto.getRandomValues(new Uint32Array(6)), v => CODE_CHARS[v % CODE_CHARS.length]).join('');
+      if (!(await getDoc(doc(fs, 'rooms', c))).exists()) break;
+    }
+    await setDoc(doc(fs, 'rooms', c), { owner: me.uid, cfg: DEF, createdAt: serverTimestamp() });
+    go(c);
+  } catch (err) { console.error(err); status('授業を作れませんでした。') }
+};
+async function showHome() {
+  showView();
+  const signedT = me && !me.isAnonymous;
+  $('#role').textContent = signedT ? '先生' : 'ようこそ';
+  $('#tOut').hidden = signedT; $('#tIn').hidden = !signedT;
+  if (!signedT) return;
+  $('#tWho').textContent = (me.displayName || me.email || '') + ' でログイン中';
+  try {
+    const q = await getDocs(query(collection(fs, 'rooms'), where('owner', '==', me.uid)));
+    const rows = q.docs.map(d => ({ id: d.id, t: d.data().cfg?.title || DEF.title, at: d.data().createdAt?.toMillis?.() || 0 })).sort((a, b) => b.at - a.at);
+    $('#rooms').innerHTML = rows.map(r => `<li><a href="?c=${encodeURIComponent(r.id)}"><span>${esc(r.t)}</span><b>${esc(r.id)}</b></a></li>`).join('');
+  } catch (err) { console.error(err) }
+}
+
+/* ---------- room ---------- */
+async function enterRoom() {
+  const tm = setTimeout(() => status('接続に時間がかかっています…'), 10000);
+  const snap = await getDoc(doc(fs, 'rooms', code)).catch(() => null);
+  if (!snap || !snap.exists()) { clearTimeout(tm); code = null; status('その授業コードは見つかりませんでした。'); showHome(); return }
+  isT = !me.isAnonymous && snap.data().owner === me.uid;
+  $('#role').textContent = isT ? '先生用画面' : '生徒用画面';
+  if (isT) {
+    const link = location.origin + location.pathname + '?c=' + code;
+    $('#rCode').textContent = code; $('#rLink').textContent = link;
+    $('#copyLink').onclick = async () => { try { await navigator.clipboard.writeText(link); status('リンクをコピーしました。') } catch { status(link) } };
+  }
+  onSnapshot(doc(fs, 'rooms', code), s => { clearTimeout(tm); if (s.exists()) cfg = { ...DEF, ...(s.data().cfg || {}) }; cfgReady = true; apply() }, err => { console.error(err); status('設定を読み込めませんでした。') });
+  onSnapshot(collection(fs, 'rooms', code, 'results'), s => { const n = {}; s.docs.forEach(d => { n[d.id] = d.data() }); results = n; renderOv() }, err => console.error(err));
+  try {
+    const s = await getDoc(doc(fs, 'rooms', code, 'results', me.uid));
+    if (s.exists()) { const d = s.data(); own = { name: d.name || '', values: { ...(d.values || {}) }, strokes: [...(d.strokes || [])] } }
+    ownReady = true; $('#sname').value = own.name; tblKey = ''; apply()
+  } catch (err) { console.error(err); status('自分の結果を読み込めませんでした。ページを開き直してください。') }
+}
+
+/* ---------- boot ---------- */
+code = (new URLSearchParams(location.search).get('c') || '').toUpperCase().replace(/[^A-Z0-9]/g, '') || null;
+apply();
+if (!firebaseConfig?.projectId || firebaseConfig.projectId.startsWith('YOUR')) {
+  status('firebase-config.js に Firebase の設定値を入れてください。');
+} else {
+  const app = initializeApp(firebaseConfig);
+  auth = getAuth(app); fs = getFirestore(app);
+  let started = false;
+  onAuthStateChanged(auth, async u => {
+    me = u;
+    if (code) {
+      if (!u) { try { await signInAnonymously(auth) } catch (err) { console.error(err); status('接続できませんでした：' + (err.code || '')) } return }
+      if (!started) { started = true; enterRoom() }
+    } else showHome();
+  });
+}

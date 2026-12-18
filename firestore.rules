@@ -1,0 +1,37 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isTeacher() {
+      return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    // 授業（コードごと）。設定を変えられるのは作った先生だけ。
+    match /rooms/{code} {
+      allow read: if signedIn();
+      allow create: if isTeacher()
+        && request.resource.data.owner == request.auth.uid
+        && code.matches('^[A-Z0-9]{6}$');
+      allow update: if signedIn()
+        && resource.data.owner == request.auth.uid
+        && request.resource.data.owner == resource.data.owner;
+      allow delete: if signedIn() && resource.data.owner == request.auth.uid;
+
+      function roomOwner() {
+        return get(/databases/$(database)/documents/rooms/$(code)).data.owner;
+      }
+
+      // 生徒（班）ごとの結果。書けるのは本人だけ。消せるのは本人と先生。
+      match /results/{uid} {
+        allow read: if signedIn();
+        allow create, update: if signedIn()
+          && request.auth.uid == uid
+          && exists(/databases/$(database)/documents/rooms/$(code))
+          && request.resource.data.keys().hasOnly(['name', 'values', 'strokes', 'at'])
+          && request.resource.data.strokes.size() <= 60;
+        allow delete: if signedIn() && (request.auth.uid == uid || roomOwner() == request.auth.uid);
+      }
+    }
+  }
+}
