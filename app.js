@@ -11,7 +11,7 @@ const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 let cfg = { ...DEF }, fs = null, auth = null, me = null, code = null, isT = false, results = {}, own = { name: '', values: {}, strokes: [] };
 let ownReady = false, cfgReady = false, tab = 'set', sel = null, tool = 'pen', hist = [];
-const R = { x: 330, y: 250, a: -28, len: 430, hh: 28, on: false };
+const R = { x: 330, y: 250, a: -28, len: 430, hh: 28, on: false }, RMIN = 100, RMAX = 900;
 const W = 640, H = 500, M = { l: 66, r: 20, t: 20, b: 58 }, PW = W - M.l - M.r, PH = H - M.t - M.b;
 const X = x => M.l + x / cfg.xMax * PW, Y = y => M.t + PH - y / cfg.yMax * PH;
 const iX = px => (px - M.l) / PW * cfg.xMax, iY = py => (M.t + PH - py) / PH * cfg.yMax;
@@ -86,8 +86,8 @@ svgS.addEventListener('pointerdown', e => {
   const p = sp(e);
   if (R.on) {
     const a = wld(hx(), 0), b = wld(-hx(), 0);
-    if (Math.hypot(p.x - a.x, p.y - a.y) < 24) drag = { m: 'rot', f: 0 };
-    else if (Math.hypot(p.x - b.x, p.y - b.y) < 24) drag = { m: 'rot', f: 180 };
+    if (Math.hypot(p.x - a.x, p.y - a.y) < 24) drag = { m: 'rot', f: 0, F: wld(-R.len / 2, 0) };
+    else if (Math.hypot(p.x - b.x, p.y - b.y) < 24) drag = { m: 'rot', f: 180, F: wld(R.len / 2, 0) };
     else {
       const q = loc(p), h = R.len / 2;
       if (Math.abs(q.x) <= h && Math.abs(q.y) <= R.hh) drag = { m: 'move', dx: p.x - R.x, dy: p.y - R.y };
@@ -103,7 +103,16 @@ svgS.addEventListener('pointerdown', e => {
 });
 svgS.addEventListener('pointermove', e => {
   if (!drag) return; const p = sp(e), cur = gs.L('cur');
-  if (drag.m === 'rot') { R.a = Math.atan2(p.y - R.y, p.x - R.x) * 180 / Math.PI + drag.f; drawRuler() }
+  if (drag.m === 'rot') {
+    // 反対側の端（F）は動かさず、つまんだ端で向きと長さを変える
+    const F = drag.F, dx = p.x - F.x, dy = p.y - F.y, d = Math.hypot(dx, dy);
+    if (d > 1) {
+      R.len = Math.max(RMIN, Math.min(RMAX, d - 20));
+      R.a = Math.atan2(dy, dx) * 180 / Math.PI + drag.f;
+      R.x = F.x + dx / d * R.len / 2; R.y = F.y + dy / d * R.len / 2;
+      drawRuler();
+    }
+  }
   else if (drag.m === 'move') { R.x = Math.max(0, Math.min(W, p.x - drag.dx)); R.y = Math.max(0, Math.min(H, p.y - drag.dy)); drawRuler() }
   else if (drag.m === 'rule') { const h = R.len / 2, q = loc(p); drag.b = wld(Math.max(-h, Math.min(h, q.x)), drag.ey); cur.setAttribute('d', `M${drag.a.x} ${drag.a.y}L${drag.b.x} ${drag.b.y}`) }
   else { const l = drag.p[drag.p.length - 1]; if (Math.hypot(p.x - l.x, p.y - l.y) > 2.5 && drag.p.length < 400) { drag.p.push(p); cur.setAttribute('d', 'M' + drag.p.map(q => q.x + ' ' + q.y).join('L')) } }
@@ -171,7 +180,7 @@ function renderOwn() {
   svgS.classList.toggle('draw', canDraw());
   const k = fitL(own.values);
   $('#kout').innerHTML = showFit && k ? `${cfg.fit === 'linear' ? '近似直線' : '直線'}の式：<b>${esc(eq(k))}</b><br>傾き：${esc(fmt(k.a))} ${esc(cfg.yUnit)} / ${esc(cfg.xUnit)}<br><span class="hint">${esc(cfg.xUnit)}を1増やすと、${esc(cfg.yName)}がこれだけ増えます。</span>` : '';
-  $('#ghint').textContent = cfg.lock ? '入力は締め切られました。' : hand ? (tool === 'eraser' ? '消したい線を押してください。' : '点に合わせて、直線を引こう。「定規」を出して、定規のふちに沿ってなぞるとまっすぐ引けます。定規はドラッグで移動、両端の丸で回転。') : '表に数字を入れると、点と直線が自動で描かれます。';
+  $('#ghint').textContent = cfg.lock ? '入力は締め切られました。' : hand ? (tool === 'eraser' ? '消したい線を押してください。' : '点に合わせて、直線を引こう。「定規」を出して、定規のふちに沿ってなぞるとまっすぐ引けます。定規はドラッグで移動。両端の丸を引っぱると、向きと長さを変えられます。') : '表に数字を入れると、点と直線が自動で描かれます。';
 }
 
 /* ---------- overview ---------- */
