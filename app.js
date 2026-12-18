@@ -5,7 +5,7 @@ import { firebaseConfig } from "./firebase-config.js";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const DEF = { title: 'ばねの伸びとおもりの質量', weights: [0, 10, 20, 30, 40, 50], xName: 'おもりの質量', xUnit: 'g', yName: 'ばねの伸び', yUnit: 'cm', xMax: 60, yMax: 10, mode: 'auto', reveal: false, share: true, lock: false, note: '' };
+const DEF = { title: 'ばねの伸びとおもりの質量', weights: [0, 10, 20, 30, 40, 50], xName: 'おもりの質量', xUnit: 'g', yName: 'ばねの伸び', yUnit: 'cm', xMax: 60, yMax: 10, mode: 'auto', fit: 'origin', reveal: false, share: true, lock: false, note: '' };
 const COLORS = ['#ff5a36', '#2f6fe0', '#d99a00', '#9b4dff', '#0aa39a', '#e8457c', '#6b7a90', '#3a9d4a'];
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -21,7 +21,18 @@ const fmt = n => String(+(+n).toPrecision(3));
 const status = t => { $('#status').textContent = t || '' };
 function nice(max) { const r = max / 6, p = 10 ** Math.floor(Math.log10(r)), m = r / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p }
 const pts = v => cfg.weights.filter(w => isNum(v?.[w])).map(w => [w, +v[w]]);
-function fitK(v) { let a = 0, b = 0; for (const [x, y] of pts(v)) { a += x * y; b += x * x } return b > 0 ? a / b : null }
+// 直線：origin = 原点を通る直線 y = ax ／ linear = 近似直線 y = ax + b（最小二乗法）
+function fitL(v) {
+  const P = pts(v);
+  if (cfg.fit === 'linear') {
+    const n = P.length; if (n < 2) return null;
+    let sx = 0, sy = 0, sxx = 0, sxy = 0; for (const [x, y] of P) { sx += x; sy += y; sxx += x * x; sxy += x * y }
+    const d = n * sxx - sx * sx; if (!d) return null;
+    const a = (n * sxy - sx * sy) / d; return { a, b: (sy - a * sx) / n };
+  }
+  let a = 0, b = 0; for (const [x, y] of P) { a += x * y; b += x * x } return b > 0 ? { a: a / b, b: 0 } : null;
+}
+const eq = L => 'y = ' + fmt(L.a) + 'x' + (cfg.fit === 'linear' ? (L.b < 0 ? ' − ' : ' + ') + fmt(Math.abs(L.b)) : '');
 
 /* ---------- graph ---------- */
 function Graph(svg) {
@@ -41,7 +52,7 @@ function Graph(svg) {
       L('base').innerHTML = g;
       let f = '', p = '';
       for (const s of o.sets) {
-        if (s.fit) { const k = fitK(s.values); if (k != null) f += `<line class="fit" stroke="${s.color}" x1="${X(0)}" y1="${Y(0)}" x2="${X(cfg.xMax)}" y2="${Y(k * cfg.xMax)}"/>` }
+        if (s.fit) { const k = fitL(s.values); if (k) f += `<line class="fit" stroke="${s.color}" x1="${X(0)}" y1="${Y(k.b)}" x2="${X(cfg.xMax)}" y2="${Y(k.a * cfg.xMax + k.b)}"/>` }
         for (const [x, y] of pts(s.values)) if (x <= cfg.xMax * 1.02 && y <= cfg.yMax * 1.02) p += `<circle class="pt" cx="${X(x)}" cy="${Y(y)}" r="${s.r || 6}" fill="${s.color}"/>`;
       }
       L('fits').innerHTML = f; L('pts').innerHTML = p;
@@ -158,8 +169,8 @@ function renderOwn() {
   gs.render({ sets: [{ color: COLORS[0], values: own.values, fit: showFit }], strokes: hand ? own.strokes : [], erase: hand && tool === 'eraser' });
   drawRuler();
   svgS.classList.toggle('draw', canDraw());
-  const k = fitK(own.values);
-  $('#kout').innerHTML = showFit && k != null ? `グラフの傾き：<b>${esc(fmt(k))}</b> ${esc(cfg.yUnit)} / ${esc(cfg.xUnit)}<br><span class="hint">${esc(cfg.xUnit)}を1増やすと、${esc(cfg.yName)}がこれだけ増えます。</span>` : '';
+  const k = fitL(own.values);
+  $('#kout').innerHTML = showFit && k ? `${cfg.fit === 'linear' ? '近似直線' : '直線'}の式：<b>${esc(eq(k))}</b><br>傾き：${esc(fmt(k.a))} ${esc(cfg.yUnit)} / ${esc(cfg.xUnit)}<br><span class="hint">${esc(cfg.xUnit)}を1増やすと、${esc(cfg.yName)}がこれだけ増えます。</span>` : '';
   $('#ghint').textContent = cfg.lock ? '入力は締め切られました。' : hand ? (tool === 'eraser' ? '消したい線を押してください。' : '点に合わせて、直線を引こう。「定規」を出して、定規のふちに沿ってなぞるとまっすぐ引けます。定規はドラッグで移動、両端の丸で回転。') : '表に数字を入れると、点と直線が自動で描かれます。';
 }
 
@@ -170,7 +181,7 @@ function renderOv() {
   ga.render({ sets: L.map((x, i) => ({ color: COLORS[i % COLORS.length], values: x.r.values, fit, r: 5 })) });
   $('#ovEmpty').hidden = L.length > 0;
   $('#tall').hidden = !L.length;
-  $('#tall').innerHTML = L.length ? `<thead><tr><th>班</th>${cfg.weights.map(w => `<th>${esc(fmt(w))}${esc(cfg.xUnit)}</th>`).join('')}${fit ? '<th>傾き</th>' : ''}</tr></thead><tbody>${L.map((x, i) => { const k = fitK(x.r.values); return `<tr data-id="${esc(x.id)}" class="${x.id === sel ? 'sel' : ''}"><td><span class="dot" style="background:${COLORS[i % COLORS.length]}"></span>${esc(x.r.name || '名前なし')}</td>${cfg.weights.map(w => `<td>${isNum(x.r.values?.[w]) ? esc(fmt(x.r.values[w])) : '–'}</td>`).join('')}${fit ? `<td>${k != null ? esc(fmt(k)) : '–'}</td>` : ''}</tr>` }).join('')}</tbody>` : '';
+  $('#tall').innerHTML = L.length ? `<thead><tr><th>班</th>${cfg.weights.map(w => `<th>${esc(fmt(w))}${esc(cfg.xUnit)}</th>`).join('')}${fit ? '<th>傾き</th>' + (cfg.fit === 'linear' ? '<th>切片</th>' : '') : ''}</tr></thead><tbody>${L.map((x, i) => { const k = fitL(x.r.values); return `<tr data-id="${esc(x.id)}" class="${x.id === sel ? 'sel' : ''}"><td><span class="dot" style="background:${COLORS[i % COLORS.length]}"></span>${esc(x.r.name || '名前なし')}</td>${cfg.weights.map(w => `<td>${isNum(x.r.values?.[w]) ? esc(fmt(x.r.values[w])) : '–'}</td>`).join('')}${fit ? `<td>${k ? esc(fmt(k.a)) : '–'}</td>` + (cfg.fit === 'linear' ? `<td>${k ? esc(fmt(k.b)) : '–'}</td>` : '') : ''}</tr>` }).join('')}</tbody>` : '';
   const s = L.find(x => x.id === sel) || L[0], i = s ? L.indexOf(s) : 0;
   $('#dTitle').textContent = s ? (s.r.name || '名前なし') + ' のグラフ' : '班ごとのグラフ';
   gd.render({ sets: s ? [{ color: COLORS[i % COLORS.length], values: s.r.values, fit: cfg.mode === 'auto' || cfg.reveal }] : [], strokes: s && cfg.mode === 'hand' ? s.r.strokes : [] });
@@ -183,14 +194,14 @@ function fillForm() {
   const set = (id, v) => { const e = F(id); if (e !== document.activeElement) e.type === 'checkbox' || e.type === 'radio' ? e.checked = v : e.value = v };
   set('f-title', cfg.title); set('f-w', cfg.weights.join(', ')); set('f-xn', cfg.xName); set('f-xu', cfg.xUnit); set('f-yn', cfg.yName); set('f-yu', cfg.yUnit);
   set('f-xmax', cfg.xMax); set('f-ymax', cfg.yMax); set('f-auto', cfg.mode === 'auto'); set('f-hand', cfg.mode === 'hand');
-  set('f-reveal', cfg.reveal); set('f-share', cfg.share); set('f-lock', cfg.lock); set('f-note', cfg.note);
+  set('f-fo', cfg.fit !== 'linear'); set('f-fl', cfg.fit === 'linear'); set('f-reveal', cfg.reveal); set('f-share', cfg.share); set('f-lock', cfg.lock); set('f-note', cfg.note);
 }
 function readForm() {
   const ws = [...new Set(F('f-w').value.replace(/[０-９．]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).split(/[,、，\s]+/).filter(isNum).map(Number))].sort((a, b) => a - b).slice(0, 20);
   const pos = (id, d) => { const v = +F(id).value; return v > 0 ? v : d };
   cfg = {
     ...cfg, title: F('f-title').value || DEF.title, weights: ws.length ? ws : cfg.weights, xName: F('f-xn').value, xUnit: F('f-xu').value, yName: F('f-yn').value, yUnit: F('f-yu').value,
-    xMax: pos('f-xmax', cfg.xMax), yMax: pos('f-ymax', cfg.yMax), mode: F('f-hand').checked ? 'hand' : 'auto', reveal: F('f-reveal').checked, share: F('f-share').checked, lock: F('f-lock').checked, note: F('f-note').value
+    xMax: pos('f-xmax', cfg.xMax), yMax: pos('f-ymax', cfg.yMax), mode: F('f-hand').checked ? 'hand' : 'auto', fit: F('f-fl').checked ? 'linear' : 'origin', reveal: F('f-reveal').checked, share: F('f-share').checked, lock: F('f-lock').checked, note: F('f-note').value
   };
 }
 $('#form').addEventListener('input', () => { if (!cfgReady || !isT) return; readForm(); apply(); saveCfgD(cfg) });

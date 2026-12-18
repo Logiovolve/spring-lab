@@ -199,9 +199,12 @@ table{border-collapse:collapse;width:100%}
     </div>
     <div class="card">
       <h2>グラフの種類</h2>
-      <label class="opt"><input type="radio" name="mode" value="auto" id="f-auto"><div><b>自動で描く</b><span>表に入れると点が打たれ、原点を通る直線も自動で引かれます。</span></div></label>
+      <label class="opt"><input type="radio" name="mode" value="auto" id="f-auto"><div><b>自動で描く</b><span>表に入れると点が打たれ、直線も自動で引かれます（種類は下で選べます）。</span></div></label>
       <label class="opt"><input type="radio" name="mode" value="hand" id="f-hand"><div><b>生徒が手で引く</b><span>点は自動。直線は生徒がペンと定規で引きます。</span></div></label>
-      <label class="opt"><input type="checkbox" id="f-reveal"><div><b>答え合わせ</b><span>手で引くモードでも、自動の直線（点線）と傾きを重ねて見せます。</span></div></label>
+      <h2 style="margin-top:18px">直線の種類</h2>
+      <label class="opt"><input type="radio" name="fit" value="origin" id="f-fo"><div><b>原点を通る直線</b><span>y = ax。ばねの伸びは力に比例する、という考え方の線です。</span></div></label>
+      <label class="opt"><input type="radio" name="fit" value="linear" id="f-fl"><div><b>近似直線</b><span>y = ax + b。測った点にいちばん近くなるように引いた線（最小二乗法）です。</span></div></label>
+      <label class="opt"><input type="checkbox" id="f-reveal"><div><b>答え合わせ</b><span>手で引くモードでも、自動の直線（点線）と式を重ねて見せます。</span></div></label>
     </div>
     <div class="card">
       <h2>生徒の画面</h2>
