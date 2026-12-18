@@ -3,6 +3,11 @@ import { getAuth, onAuthStateChanged, signInAnonymously, signInWithPopup, Google
 import { getFirestore, doc, collection, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where, getDocs, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
+// Vercel は更新のたびに別のアドレス（〜-logivolve.vercel.app など）も作るが、
+// Google ログインは Firebase に登録したこのアドレスでしか通らないので、そちらへ移す。
+const HOME_HOST = 'spring-lab-vy4z.vercel.app';
+if (location.hostname.endsWith('.vercel.app') && location.hostname !== HOME_HOST) location.replace('https://' + HOME_HOST + location.pathname + location.search);
+
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DEF = { title: 'ばねの伸びとおもりの質量', weights: [0, 10, 20, 30, 40, 50], xName: 'おもりの質量', xUnit: 'g', yName: 'ばねの伸び', yUnit: 'cm', xMax: 60, yMax: 10, mode: 'auto', fit: 'origin', reveal: false, share: true, lock: false, note: '' };
@@ -128,6 +133,14 @@ function commit() { renderOwn(); saveOwn() }
 function setTool(t) { tool = t; $('#tPen').setAttribute('aria-pressed', t === 'pen'); $('#tEr').setAttribute('aria-pressed', t === 'eraser'); renderOwn() }
 $('#tPen').onclick = () => setTool('pen'); $('#tEr').onclick = () => setTool('eraser');
 $('#tRu').onclick = () => { R.on = !R.on; $('#tRu').setAttribute('aria-pressed', R.on); drawRuler() };
+$('#tOrg').onclick = () => {
+  if (!canDraw()) return;
+  if (!R.on) { R.on = true; $('#tRu').setAttribute('aria-pressed', true) }
+  if (!(R.a < -3 && R.a > -87)) R.a = -30;           // 右上がりの向きにそろえる
+  const c = Math.cos(rad()), s = Math.sin(rad()), lx = -R.len / 2, ly = -R.hh - 2;
+  R.x = X(0) - (lx * c - ly * s); R.y = Y(0) - (lx * s + ly * c); // 上のふちの左端 = 原点
+  drawRuler();
+};
 $('#tUndo').onclick = () => { if (!hist.length || !canDraw()) return; own.strokes = JSON.parse(hist.pop()); commit() };
 let clrT = 0;
 $('#tClr').onclick = e => {
@@ -180,7 +193,7 @@ function renderOwn() {
   svgS.classList.toggle('draw', canDraw());
   const k = fitL(own.values);
   $('#kout').innerHTML = showFit && k ? `${cfg.fit === 'linear' ? '近似直線' : '直線'}の式：<b>${esc(eq(k))}</b><br>傾き：${esc(fmt(k.a))} ${esc(cfg.yUnit)} / ${esc(cfg.xUnit)}<br><span class="hint">${esc(cfg.xUnit)}を1増やすと、${esc(cfg.yName)}がこれだけ増えます。</span>` : '';
-  $('#ghint').textContent = cfg.lock ? '入力は締め切られました。' : hand ? (tool === 'eraser' ? '消したい線を押してください。' : '点に合わせて、直線を引こう。「定規」を出して、定規のふちに沿ってなぞるとまっすぐ引けます。定規はドラッグで移動。両端の丸を引っぱると、向きと長さを変えられます。') : '表に数字を入れると、点と直線が自動で描かれます。';
+  $('#ghint').textContent = cfg.lock ? '入力は締め切られました。' : hand ? (tool === 'eraser' ? '消したい線を押してください。' : '点に合わせて、直線を引こう。「定規」を出して、定規のふちに沿ってなぞるとまっすぐ引けます。「原点に合わせる」で定規のふちが原点から始まります。定規はドラッグで移動。両端の丸を引っぱると、向きと長さを変えられます。') : '表に数字を入れると、点と直線が自動で描かれます。';
 }
 
 /* ---------- overview ---------- */
