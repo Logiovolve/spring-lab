@@ -116,7 +116,7 @@ table{border-collapse:collapse;width:100%}
 .tl{fill:var(--muted);font-size:14px}.at{fill:var(--ink);font-size:15px;font-weight:700}
 .fit{stroke-width:2.5;stroke-dasharray:9 6;fill:none}
 .stk,.cur{fill:none;stroke:var(--pen);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
-.hit{fill:none;stroke:transparent;stroke-width:20;stroke-linecap:round}
+.hit{fill:none;stroke:transparent;stroke-width:20;stroke-linecap:round}.hitp{fill:transparent}.mk{fill:var(--pen);stroke:var(--paper);stroke-width:1.5;pointer-events:none}.erase .hitp{cursor:pointer}.erase .hitp:hover+.mk{fill:var(--accent)}
 .erase .hit{cursor:pointer}.erase .hit:hover+.stk{stroke:var(--accent)}
 .pt{stroke:var(--paper);stroke-width:2}
 .rb{fill:rgba(255,206,84,.42);stroke:#b98a22;stroke-width:1.5;cursor:move}
@@ -135,12 +135,13 @@ table{border-collapse:collapse;width:100%}
     <div class="card">
       <h2>グラフ</h2>
       <div class="tools" id="tools" hidden>
+        <button id="tPt" aria-pressed="false">点を打つ</button>
         <button id="tPen" aria-pressed="true">ペン</button>
         <button id="tEr" aria-pressed="false">消しゴム</button>
         <button id="tRu" aria-pressed="false">定規</button>
         <button id="tOrg">原点に合わせる</button>
         <button id="tUndo">元に戻す</button>
-        <button id="tClr">線を全部消す</button>
+        <button id="tClr">全部消す</button>
       </div>
       <svg id="gs" class="graph" role="img" aria-label="自分のグラフ"></svg>
       <p class="hint" id="ghint"></p>
@@ -202,6 +203,9 @@ table{border-collapse:collapse;width:100%}
       <h2>グラフの種類</h2>
       <label class="opt"><input type="radio" name="mode" value="auto" id="f-auto"><div><b>自動で描く</b><span>表に入れると点が打たれ、直線も自動で引かれます（種類は下で選べます）。</span></div></label>
       <label class="opt"><input type="radio" name="mode" value="hand" id="f-hand"><div><b>生徒が手で引く</b><span>点は自動。直線は生徒がペンと定規で引きます。</span></div></label>
+      <h2 style="margin-top:18px">点の打ち方</h2>
+      <label class="opt"><input type="radio" name="plot" value="auto" id="f-pa"><div><b>自動で打つ</b><span>表に入れた値の点が、グラフに自動で出ます。</span></div></label>
+      <label class="opt"><input type="radio" name="plot" value="hand" id="f-ph"><div><b>生徒が打つ</b><span>生徒が表を見て、グラフを押して点を打ちます。答え合わせをオンにすると、正しい位置が白抜きの丸で重なります。</span></div></label>
       <h2 style="margin-top:18px">直線の種類</h2>
       <label class="opt"><input type="radio" name="fit" value="origin" id="f-fo"><div><b>原点を通る直線</b><span>y = ax。ばねの伸びは力に比例する、という考え方の線です。</span></div></label>
       <label class="opt"><input type="radio" name="fit" value="linear" id="f-fl"><div><b>近似直線</b><span>y = ax + b。測った点にいちばん近くなるように引いた線（最小二乗法）です。</span></div></label>

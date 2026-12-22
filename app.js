@@ -10,7 +10,7 @@ if (location.hostname.endsWith('.vercel.app') && location.hostname !== HOME_HOST
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const DEF = { title: 'ばねの伸びとおもりの質量', weights: [0, 10, 20, 30, 40, 50], xName: 'おもりの質量', xUnit: 'g', yName: 'ばねの伸び', yUnit: 'cm', xMax: 60, yMax: 10, mode: 'auto', fit: 'origin', reveal: false, share: true, lock: false, note: '' };
+const DEF = { title: 'ばねの伸びとおもりの質量', weights: [0, 10, 20, 30, 40, 50], xName: 'おもりの質量', xUnit: 'g', yName: 'ばねの伸び', yUnit: 'cm', xMax: 60, yMax: 10, mode: 'auto', plot: 'auto', fit: 'origin', reveal: false, share: true, lock: false, note: '' };
 const COLORS = ['#ff5a36', '#2f6fe0', '#d99a00', '#9b4dff', '#0aa39a', '#e8457c', '#6b7a90', '#3a9d4a'];
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -58,10 +58,14 @@ function Graph(svg) {
       let f = '', p = '';
       for (const s of o.sets) {
         if (s.fit) { const k = fitL(s.values); if (k) f += `<line class="fit" stroke="${s.color}" x1="${X(0)}" y1="${Y(k.b)}" x2="${X(cfg.xMax)}" y2="${Y(k.a * cfg.xMax + k.b)}"/>` }
-        for (const [x, y] of pts(s.values)) if (x <= cfg.xMax * 1.02 && y <= cfg.yMax * 1.02) p += `<circle class="pt" cx="${X(x)}" cy="${Y(y)}" r="${s.r || 6}" fill="${s.color}"/>`;
+        if (!s.noPts) for (const [x, y] of pts(s.values)) if (x <= cfg.xMax * 1.02 && y <= cfg.yMax * 1.02) p += s.hollow ? `<circle cx="${X(x)}" cy="${Y(y)}" r="7" fill="none" stroke="${s.color}" stroke-width="2"/>` : `<circle class="pt" cx="${X(x)}" cy="${Y(y)}" r="${s.r || 6}" fill="${s.color}"/>`;
       }
       L('fits').innerHTML = f; L('pts').innerHTML = p;
-      let k = ''; (o.strokes || []).forEach((s, i) => { const d = pathD(s); k += `<path class="hit" data-i="${i}" d="${d}"/><path class="stk" d="${d}"/>` });
+      let k = ''; (o.strokes || []).forEach((s, i) => {
+        if (!showInk(s)) return;
+        if (s.t === 'p') { const cx = r4(X(+s.p[0])), cy = r4(Y(+s.p[1])); k += `<circle class="hitp" data-i="${i}" cx="${cx}" cy="${cy}" r="14"/><circle class="mk" cx="${cx}" cy="${cy}" r="5.5"/>`; return }
+        const d = pathD(s); k += `<path class="hit" data-i="${i}" d="${d}"/><path class="stk" d="${d}"/>`
+      });
       L('ink').innerHTML = k; L('ink').classList.toggle('erase', !!o.erase);
     }
   };
@@ -72,7 +76,10 @@ const gs = Graph($('#gs')), ga = Graph($('#ga')), gd = Graph($('#gd'));
 
 /* ---------- ruler + drawing on own graph ---------- */
 const svgS = $('#gs');
-const canDraw = () => cfg.mode === 'hand' && !cfg.lock && ownReady;
+// 線（ペン・定規）は「手で引く」、点は「生徒が打つ」のときだけ表示・操作できる
+const showInk = s => s.t === 'p' ? cfg.plot === 'hand' : cfg.mode === 'hand';
+const canDraw = () => (cfg.mode === 'hand' || cfg.plot === 'hand') && !cfg.lock && ownReady;
+const canLine = () => cfg.mode === 'hand' && canDraw();
 function sp(e) { const pt = svgS.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(svgS.getScreenCTM().inverse()) }
 const rad = () => R.a * Math.PI / 180;
 function loc(p) { const dx = p.x - R.x, dy = p.y - R.y, c = Math.cos(-rad()), s = Math.sin(-rad()); return { x: dx * c - dy * s, y: dx * s + dy * c } }
@@ -80,7 +87,7 @@ function wld(lx, ly) { const c = Math.cos(rad()), s = Math.sin(rad()); return { 
 const hx = () => R.len / 2 + 20;
 function drawRuler() {
   const g = gs.L('rul');
-  if (!(R.on && canDraw())) { g.innerHTML = ''; return }
+  if (!(R.on && canLine())) { g.innerHTML = ''; return }
   const h = R.len / 2; let t = '';
   for (let i = 0; i <= R.len; i += 8) { const x = -h + i, n = i % 40 == 0 ? 13 : 6; t += `M${x} ${-R.hh}v${n}M${x} ${R.hh}v${-n}` }
   g.innerHTML = `<g transform="translate(${r4(R.x)} ${r4(R.y)}) rotate(${r4(R.a)})"><rect class="rb" x="${-h}" y="${-R.hh}" width="${R.len}" height="${R.hh * 2}" rx="5"/><path class="rt" d="${t}"/><circle class="rh" cx="${hx()}" cy="0" r="15"/><circle class="rh" cx="${-hx()}" cy="0" r="15"/><path class="rt" d="M${hx() - 6} -4 a7 7 0 1 1 0 8M${-hx() + 6} 4 a7 7 0 1 1 0 -8" fill="none"/></g>`;
@@ -89,7 +96,7 @@ let drag = null;
 svgS.addEventListener('pointerdown', e => {
   if (!canDraw() || e.button > 0) return;
   const p = sp(e);
-  if (R.on) {
+  if (R.on && canLine()) {
     const a = wld(hx(), 0), b = wld(-hx(), 0);
     if (Math.hypot(p.x - a.x, p.y - a.y) < 24) drag = { m: 'rot', f: 0, F: wld(-R.len / 2, 0) };
     else if (Math.hypot(p.x - b.x, p.y - b.y) < 24) drag = { m: 'rot', f: 180, F: wld(R.len / 2, 0) };
@@ -101,6 +108,12 @@ svgS.addEventListener('pointerdown', e => {
   }
   if (!drag) {
     if (tool === 'eraser') { const t = e.target.closest?.('[data-i]'); if (t) { pushHist(); own.strokes.splice(+t.dataset.i, 1); commit() } return }
+    if (tool === 'pt') {
+      if (p.x < M.l - 4 || p.x > M.l + PW + 4 || p.y < M.t - 4 || p.y > M.t + PH + 4) return;
+      if (own.strokes.length >= 60) { status('点や線が多すぎます。いくつか消してください。'); return }
+      pushHist(); own.strokes.push({ t: 'p', p: [r4(Math.max(0, iX(p.x))), r4(Math.max(0, iY(p.y)))] }); commit(); return
+    }
+    if (tool !== 'pen' || !canLine()) return;
     if (own.strokes.length >= 60) { status('線が多すぎます。いくつか消してから引いてください。'); return }
     drag = { m: 'free', p: [p] };
   }
@@ -130,11 +143,16 @@ function endDrag() {
 svgS.addEventListener('pointerup', endDrag); svgS.addEventListener('pointercancel', endDrag);
 function pushHist() { hist.push(JSON.stringify(own.strokes)); if (hist.length > 40) hist.shift() }
 function commit() { renderOwn(); saveOwn() }
-function setTool(t) { tool = t; $('#tPen').setAttribute('aria-pressed', t === 'pen'); $('#tEr').setAttribute('aria-pressed', t === 'eraser'); renderOwn() }
-$('#tPen').onclick = () => setTool('pen'); $('#tEr').onclick = () => setTool('eraser');
+function setTool(t) { tool = t; for (const [id, n] of [['#tPen', 'pen'], ['#tPt', 'pt'], ['#tEr', 'eraser']]) $(id).setAttribute('aria-pressed', t === n); renderOwn() }
+function fixTool() { // 設定が変わって使えなくなった道具は切り替える
+  if (tool === 'pen' && cfg.mode !== 'hand') tool = cfg.plot === 'hand' ? 'pt' : 'pen';
+  if (tool === 'pt' && cfg.plot !== 'hand') tool = 'pen';
+  for (const [id, n] of [['#tPen', 'pen'], ['#tPt', 'pt'], ['#tEr', 'eraser']]) $(id).setAttribute('aria-pressed', tool === n);
+}
+$('#tPen').onclick = () => setTool('pen'); $('#tPt').onclick = () => setTool('pt'); $('#tEr').onclick = () => setTool('eraser');
 $('#tRu').onclick = () => { R.on = !R.on; $('#tRu').setAttribute('aria-pressed', R.on); drawRuler() };
 $('#tOrg').onclick = () => {
-  if (!canDraw()) return;
+  if (!canLine()) return;
   if (!R.on) { R.on = true; $('#tRu').setAttribute('aria-pressed', true) }
   if (!(R.a < -3 && R.a > -87)) R.a = -30;           // 右上がりの向きにそろえる
   const c = Math.cos(rad()), s = Math.sin(rad()), lx = -R.len / 2, ly = -R.hh - 2;
@@ -144,9 +162,9 @@ $('#tOrg').onclick = () => {
 $('#tUndo').onclick = () => { if (!hist.length || !canDraw()) return; own.strokes = JSON.parse(hist.pop()); commit() };
 let clrT = 0;
 $('#tClr').onclick = e => {
-  if (!canDraw() || !own.strokes.length) return; const b = e.currentTarget;
-  if (Date.now() - clrT < 4000) { pushHist(); own.strokes = []; commit(); b.textContent = '線を全部消す'; clrT = 0 }
-  else { clrT = Date.now(); b.textContent = 'もう一度押すと消えます'; setTimeout(() => { b.textContent = '線を全部消す' }, 4000) }
+  if (!canDraw() || !own.strokes.some(showInk)) return; const b = e.currentTarget;
+  if (Date.now() - clrT < 4000) { pushHist(); own.strokes = own.strokes.filter(s => !showInk(s)); commit(); b.textContent = '全部消す'; clrT = 0 }
+  else { clrT = Date.now(); b.textContent = 'もう一度押すと消えます'; setTimeout(() => { b.textContent = '全部消す' }, 4000) }
 };
 
 /* ---------- saving ---------- */
@@ -188,12 +206,14 @@ $('#tbl').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.i
 $('#sname').addEventListener('input', e => { own.name = e.target.value; saveOwn() });
 function renderOwn() {
   const hand = cfg.mode === 'hand', showFit = !hand || cfg.reveal;
-  gs.render({ sets: [{ color: COLORS[0], values: own.values, fit: showFit }], strokes: hand ? own.strokes : [], erase: hand && tool === 'eraser' });
+  const myPts = cfg.plot === 'hand';
+  // 生徒が点を打つときは、表の点は出さない（答え合わせ中だけ白抜きで重ねる）
+  gs.render({ sets: [{ color: COLORS[0], values: own.values, fit: showFit, noPts: myPts && !cfg.reveal, hollow: myPts }], strokes: own.strokes, erase: tool === 'eraser' });
   drawRuler();
   svgS.classList.toggle('draw', canDraw());
   const k = fitL(own.values);
   $('#kout').innerHTML = showFit && k ? `${cfg.fit === 'linear' ? '近似直線' : '直線'}の式：<b>${esc(eq(k))}</b><br>傾き：${esc(fmt(k.a))} ${esc(cfg.yUnit)} / ${esc(cfg.xUnit)}<br><span class="hint">${esc(cfg.xUnit)}を1増やすと、${esc(cfg.yName)}がこれだけ増えます。</span>` : '';
-  $('#ghint').textContent = cfg.lock ? '入力は締め切られました。' : hand ? (tool === 'eraser' ? '消したい線を押してください。' : '点に合わせて、直線を引こう。「定規」を出して、定規のふちに沿ってなぞるとまっすぐ引けます。「原点に合わせる」で定規のふちが原点から始まります。定規はドラッグで移動。両端の丸を引っぱると、向きと長さを変えられます。') : '表に数字を入れると、点と直線が自動で描かれます。';
+  $('#ghint').textContent = cfg.lock ? '入力は締め切られました。' : tool === 'eraser' ? '消したい点や線を押してください。' : tool === 'pt' ? '表の値を見て、グラフを押して点を打とう。まちがえたら「消しゴム」か「元に戻す」。' + (cfg.mode === 'hand' ? '打ち終わったら「ペン」で直線を引こう。' : '') : hand ? ('点に合わせて、直線を引こう。「定規」を出して、定規のふちに沿ってなぞるとまっすぐ引けます。「原点に合わせる」で定規のふちが原点から始まります。定規はドラッグで移動。両端の丸を引っぱると、向きと長さを変えられます。') : '表に数字を入れると、点と直線が自動で描かれます。';
 }
 
 /* ---------- overview ---------- */
@@ -206,7 +226,7 @@ function renderOv() {
   $('#tall').innerHTML = L.length ? `<thead><tr><th>班</th>${cfg.weights.map(w => `<th>${esc(fmt(w))}${esc(cfg.xUnit)}</th>`).join('')}${fit ? '<th>傾き</th>' + (cfg.fit === 'linear' ? '<th>切片</th>' : '') : ''}</tr></thead><tbody>${L.map((x, i) => { const k = fitL(x.r.values); return `<tr data-id="${esc(x.id)}" class="${x.id === sel ? 'sel' : ''}"><td><span class="dot" style="background:${COLORS[i % COLORS.length]}"></span>${esc(x.r.name || '名前なし')}</td>${cfg.weights.map(w => `<td>${isNum(x.r.values?.[w]) ? esc(fmt(x.r.values[w])) : '–'}</td>`).join('')}${fit ? `<td>${k ? esc(fmt(k.a)) : '–'}</td>` + (cfg.fit === 'linear' ? `<td>${k ? esc(fmt(k.b)) : '–'}</td>` : '') : ''}</tr>` }).join('')}</tbody>` : '';
   const s = L.find(x => x.id === sel) || L[0], i = s ? L.indexOf(s) : 0;
   $('#dTitle').textContent = s ? (s.r.name || '名前なし') + ' のグラフ' : '班ごとのグラフ';
-  gd.render({ sets: s ? [{ color: COLORS[i % COLORS.length], values: s.r.values, fit: cfg.mode === 'auto' || cfg.reveal }] : [], strokes: s && cfg.mode === 'hand' ? s.r.strokes : [] });
+  gd.render({ sets: s ? [{ color: COLORS[i % COLORS.length], values: s.r.values, fit: cfg.mode === 'auto' || cfg.reveal, hollow: cfg.plot === 'hand' }] : [], strokes: s ? s.r.strokes : [] });
 }
 $('#tall').addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); if (tr) { sel = tr.dataset.id; renderOv() } });
 
@@ -216,14 +236,14 @@ function fillForm() {
   const set = (id, v) => { const e = F(id); if (e !== document.activeElement) e.type === 'checkbox' || e.type === 'radio' ? e.checked = v : e.value = v };
   set('f-title', cfg.title); set('f-w', cfg.weights.join(', ')); set('f-xn', cfg.xName); set('f-xu', cfg.xUnit); set('f-yn', cfg.yName); set('f-yu', cfg.yUnit);
   set('f-xmax', cfg.xMax); set('f-ymax', cfg.yMax); set('f-auto', cfg.mode === 'auto'); set('f-hand', cfg.mode === 'hand');
-  set('f-fo', cfg.fit !== 'linear'); set('f-fl', cfg.fit === 'linear'); set('f-reveal', cfg.reveal); set('f-share', cfg.share); set('f-lock', cfg.lock); set('f-note', cfg.note);
+  set('f-pa', cfg.plot !== 'hand'); set('f-ph', cfg.plot === 'hand'); set('f-fo', cfg.fit !== 'linear'); set('f-fl', cfg.fit === 'linear'); set('f-reveal', cfg.reveal); set('f-share', cfg.share); set('f-lock', cfg.lock); set('f-note', cfg.note);
 }
 function readForm() {
   const ws = [...new Set(F('f-w').value.replace(/[０-９．]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).split(/[,、，\s]+/).filter(isNum).map(Number))].sort((a, b) => a - b).slice(0, 20);
   const pos = (id, d) => { const v = +F(id).value; return v > 0 ? v : d };
   cfg = {
     ...cfg, title: F('f-title').value || DEF.title, weights: ws.length ? ws : cfg.weights, xName: F('f-xn').value, xUnit: F('f-xu').value, yName: F('f-yn').value, yUnit: F('f-yu').value,
-    xMax: pos('f-xmax', cfg.xMax), yMax: pos('f-ymax', cfg.yMax), mode: F('f-hand').checked ? 'hand' : 'auto', fit: F('f-fl').checked ? 'linear' : 'origin', reveal: F('f-reveal').checked, share: F('f-share').checked, lock: F('f-lock').checked, note: F('f-note').value
+    xMax: pos('f-xmax', cfg.xMax), yMax: pos('f-ymax', cfg.yMax), mode: F('f-hand').checked ? 'hand' : 'auto', fit: F('f-fl').checked ? 'linear' : 'origin', plot: F('f-ph').checked ? 'hand' : 'auto', reveal: F('f-reveal').checked, share: F('f-share').checked, lock: F('f-lock').checked, note: F('f-note').value
   };
 }
 $('#form').addEventListener('input', () => { if (!cfgReady || !isT) return; readForm(); apply(); saveCfgD(cfg) });
@@ -249,7 +269,10 @@ function apply() {
   $('#modeBadge').textContent = cfg.mode === 'hand' ? 'グラフ：手で引く' : 'グラフ：自動';
   $('#lockBadge').hidden = !cfg.lock;
   $('#note').hidden = !cfg.note; $('#note').textContent = cfg.note;
-  $('#tools').hidden = cfg.mode !== 'hand' || cfg.lock;
+  fixTool();
+  $('#tools').hidden = !(cfg.mode === 'hand' || cfg.plot === 'hand') || cfg.lock;
+  for (const id of ['#tPen', '#tRu', '#tOrg']) $(id).hidden = cfg.mode !== 'hand';
+  $('#tPt').hidden = cfg.plot !== 'hand';
   $('#sname').disabled = !ownReady || cfg.lock;
   buildTable(); renderOwn(); renderOv(); showView();
   if (isT) fillForm();
