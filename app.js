@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInAnonymously, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
-import { getFirestore, doc, collection, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where, getDocs, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
+import { getFirestore, doc, collection, getDoc, setDoc, updateDoc, deleteDoc, deleteField, onSnapshot, query, where, getDocs, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
 // Vercel は更新のたびに別のアドレス（〜-logivolve.vercel.app など）も作るが、
@@ -10,12 +10,12 @@ if (location.hostname.endsWith('.vercel.app') && location.hostname !== HOME_HOST
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const DEF = { title: 'ばねの伸びとおもりの質量', weights: [0, 10, 20, 30, 40, 50], xName: 'おもりの質量', xUnit: 'g', yName: 'ばねの伸び', yUnit: 'cm', xMax: 60, yMax: 10, mode: 'auto', plot: 'auto', fit: 'origin', reveal: false, share: true, lock: false, note: '' };
+const DEF = { title: 'ばねの伸びとおもりの質量', weights: [0, 10, 20, 30, 40, 50], xName: 'おもりの質量', xUnit: 'g', yName: 'ばねの伸び', yUnit: 'cm', xMax: 60, yMax: 10, mode: 'auto', plot: 'auto', fit: 'origin', reveal: false, share: true, groups: 8, lock: false, note: '' };
 const COLORS = ['#ff5a36', '#2f6fe0', '#d99a00', '#9b4dff', '#0aa39a', '#e8457c', '#6b7a90', '#3a9d4a'];
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 let cfg = { ...DEF }, fs = null, auth = null, me = null, code = null, isT = false, results = {}, own = { name: '', values: {}, strokes: [] };
-let ownReady = false, cfgReady = false, tab = 'set', sel = null, tool = 'pen', hist = [];
+let grp = null, resReady = false, stab = 'me', ownReady = false, cfgReady = false, tab = 'set', sel = null, tool = 'pen', hist = [];
 const R = { x: 330, y: 250, a: -28, len: 430, hh: 28, on: false }, RMIN = 100, RMAX = 900;
 const W = 640, H = 500, M = { l: 66, r: 20, t: 20, b: 58 }, PW = W - M.l - M.r, PH = H - M.t - M.b;
 const X = x => M.l + x / cfg.xMax * PW, Y = y => M.t + PH - y / cfg.yMax * PH;
@@ -142,7 +142,7 @@ function endDrag() {
 }
 svgS.addEventListener('pointerup', endDrag); svgS.addEventListener('pointercancel', endDrag);
 function pushHist() { hist.push(JSON.stringify(own.strokes)); if (hist.length > 40) hist.shift() }
-function commit() { renderOwn(); saveOwn() }
+function commit() { renderOwn(); queue({ strokes: own.strokes }) }
 function setTool(t) { tool = t; for (const [id, n] of [['#tPen', 'pen'], ['#tPt', 'pt'], ['#tEr', 'eraser']]) $(id).setAttribute('aria-pressed', t === n); renderOwn() }
 function fixTool() { // 設定が変わって使えなくなった道具は切り替える
   if (tool === 'pen' && cfg.mode !== 'hand') tool = cfg.plot === 'hand' ? 'pt' : 'pen';
@@ -177,9 +177,42 @@ function saver(write) {
   }
   return d => { if (!fs || !code) return; pend = d; clearTimeout(t); t = setTimeout(flush, 500) }
 }
-const saveOwnD = saver(d => setDoc(doc(fs, 'rooms', code, 'results', me.uid), d));
+
 const saveCfgD = saver(d => updateDoc(doc(fs, 'rooms', code), { cfg: d }));
-const saveOwn = () => { if (ownReady) saveOwnD({ name: own.name, values: own.values, strokes: own.strokes, at: Date.now() }) };
+// 班の記録は rooms/{code}/results/g{番号}。同じ班の人が同時に入力しても消し合わないよう、
+// 変えたところだけを merge で書く。
+let patch = {}, patchT = null, patchBusy = false;
+function queue(p) {
+  if (!fs || !code || !grp || !ownReady) return;
+  const v = p.values ? { ...(patch.values || {}), ...p.values } : patch.values;
+  patch = { ...patch, ...p }; if (v) patch.values = v;
+  clearTimeout(patchT); patchT = setTimeout(flushPatch, 400);
+}
+async function flushPatch() {
+  if (patchBusy || !Object.keys(patch).length) return; patchBusy = true;
+  const d = { ...patch, at: Date.now() }, g = grp; patch = {};
+  try { await setDoc(doc(fs, 'rooms', code, 'results', g), d, { merge: true }); status('') }
+  catch (err) { console.error(err); status('保存できませんでした。通信状態を確認してください。') }
+  patchBusy = false; if (Object.keys(patch).length) flushPatch();
+}
+const glabel = id => /^g\d+$/.test(id) ? id.slice(1) + '班' : '';
+const rname = (id, r) => r?.name ? (glabel(id) ? glabel(id) + '（' + r.name + '）' : r.name) : (glabel(id) || '名前なし');
+// 同じ班のだれかが書いた内容を自分の画面に反映（自分のまだ送っていない入力は優先）
+function applyGroup() {
+  if (!grp || !ownReady) return;
+  const d = results[grp] || {}, vals = { ...(d.values || {}) };
+  for (const [k, v] of Object.entries(patch.values || {})) { if (typeof v === 'number') vals[k] = v; else delete vals[k] }
+  own = { name: 'name' in patch ? patch.name : (d.name || ''), values: vals, strokes: patch.strokes || [...(d.strokes || [])] };
+  fillTable(); if (document.activeElement !== $('#sname')) $('#sname').value = own.name;
+  renderOwn();
+}
+function pickGroup(g) {
+  if (!resReady) return;
+  if (grp && grp !== g) flushPatch();
+  grp = g; patch = {}; hist = []; ownReady = true;
+  try { localStorage.setItem('grp-' + code, g) } catch { }
+  applyGroup(); tblKey = ''; apply();
+}
 
 /* ---------- student panel ---------- */
 let tblKey = '';
@@ -197,13 +230,17 @@ function fillTable() { document.querySelectorAll('#tbl input').forEach(i => { if
 $('#tbl').addEventListener('input', e => {
   const i = e.target; if (!i.dataset.w) return;
   const s = i.value.replace(/[０-９．－]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/。/g, '.').trim();
-  if (s === '') { delete own.values[i.dataset.w]; i.removeAttribute('aria-invalid') }
-  else if (isNum(s)) { own.values[i.dataset.w] = +s; i.removeAttribute('aria-invalid') }
+  const w = i.dataset.w;
+  if (s === '') { delete own.values[w]; i.removeAttribute('aria-invalid'); queue({ values: { [w]: deleteField() } }) }
+  else if (isNum(s)) { own.values[w] = +s; i.removeAttribute('aria-invalid'); queue({ values: { [w]: +s } }) }
   else { i.setAttribute('aria-invalid', 'true'); return }
-  own.values = { ...own.values }; renderOwn(); saveOwn()
+  own.values = { ...own.values }; renderOwn()
 });
 $('#tbl').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id?.startsWith('v-')) { e.preventDefault(); const n = $('#v-' + (+e.target.id.slice(2) + 1)); n ? n.focus() : e.target.blur() } });
-$('#sname').addEventListener('input', e => { own.name = e.target.value; saveOwn() });
+$('#sname').addEventListener('input', e => { own.name = e.target.value; queue({ name: own.name }) });
+$('#pickGrid').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b) pickGroup(b.dataset.g) });
+$('#chgGrp').onclick = () => { flushPatch(); grp = null; ownReady = false; try { localStorage.removeItem('grp-' + code) } catch { } apply() };
+$('#stabs').addEventListener('click', e => { const b = e.target.closest('[data-stab]'); if (b) { stab = b.dataset.stab; showView(); if (stab === 'all') renderOv() } });
 function renderOwn() {
   const hand = cfg.mode === 'hand', showFit = !hand || cfg.reveal;
   const myPts = cfg.plot === 'hand';
@@ -217,15 +254,18 @@ function renderOwn() {
 }
 
 /* ---------- overview ---------- */
-function list() { return Object.entries(results).map(([id, r]) => ({ id, r })).sort((a, b) => (a.r.name || '').localeCompare(b.r.name || '', 'ja')) }
+function list() {
+  const n = id => /^g\d+$/.test(id) ? +id.slice(1) : 999;
+  return Object.entries(results).map(([id, r]) => ({ id, r })).sort((a, b) => n(a.id) - n(b.id) || rname(a.id, a.r).localeCompare(rname(b.id, b.r), 'ja'))
+}
 function renderOv() {
   const L = list(), fit = cfg.mode === 'auto' || cfg.reveal || isT;
   ga.render({ sets: L.map((x, i) => ({ color: COLORS[i % COLORS.length], values: x.r.values, fit, r: 5 })) });
   $('#ovEmpty').hidden = L.length > 0;
   $('#tall').hidden = !L.length;
-  $('#tall').innerHTML = L.length ? `<thead><tr><th>班</th>${cfg.weights.map(w => `<th>${esc(fmt(w))}${esc(cfg.xUnit)}</th>`).join('')}${fit ? '<th>傾き</th>' + (cfg.fit === 'linear' ? '<th>切片</th>' : '') : ''}</tr></thead><tbody>${L.map((x, i) => { const k = fitL(x.r.values); return `<tr data-id="${esc(x.id)}" class="${x.id === sel ? 'sel' : ''}"><td><span class="dot" style="background:${COLORS[i % COLORS.length]}"></span>${esc(x.r.name || '名前なし')}</td>${cfg.weights.map(w => `<td>${isNum(x.r.values?.[w]) ? esc(fmt(x.r.values[w])) : '–'}</td>`).join('')}${fit ? `<td>${k ? esc(fmt(k.a)) : '–'}</td>` + (cfg.fit === 'linear' ? `<td>${k ? esc(fmt(k.b)) : '–'}</td>` : '') : ''}</tr>` }).join('')}</tbody>` : '';
+  $('#tall').innerHTML = L.length ? `<thead><tr><th>班</th>${cfg.weights.map(w => `<th>${esc(fmt(w))}${esc(cfg.xUnit)}</th>`).join('')}${fit ? '<th>傾き</th>' + (cfg.fit === 'linear' ? '<th>切片</th>' : '') : ''}</tr></thead><tbody>${L.map((x, i) => { const k = fitL(x.r.values); return `<tr data-id="${esc(x.id)}" class="${x.id === sel ? 'sel' : ''}"><td><span class="dot" style="background:${COLORS[i % COLORS.length]}"></span>${esc(rname(x.id, x.r))}${x.id === grp && !isT ? ' ← 自分の班' : ''}</td>${cfg.weights.map(w => `<td>${isNum(x.r.values?.[w]) ? esc(fmt(x.r.values[w])) : '–'}</td>`).join('')}${fit ? `<td>${k ? esc(fmt(k.a)) : '–'}</td>` + (cfg.fit === 'linear' ? `<td>${k ? esc(fmt(k.b)) : '–'}</td>` : '') : ''}</tr>` }).join('')}</tbody>` : '';
   const s = L.find(x => x.id === sel) || L[0], i = s ? L.indexOf(s) : 0;
-  $('#dTitle').textContent = s ? (s.r.name || '名前なし') + ' のグラフ' : '班ごとのグラフ';
+  $('#dTitle').textContent = s ? rname(s.id, s.r) + ' のグラフ' : '班ごとのグラフ';
   gd.render({ sets: s ? [{ color: COLORS[i % COLORS.length], values: s.r.values, fit: cfg.mode === 'auto' || cfg.reveal, hollow: cfg.plot === 'hand' }] : [], strokes: s ? s.r.strokes : [] });
 }
 $('#tall').addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); if (tr) { sel = tr.dataset.id; renderOv() } });
@@ -236,14 +276,14 @@ function fillForm() {
   const set = (id, v) => { const e = F(id); if (e !== document.activeElement) e.type === 'checkbox' || e.type === 'radio' ? e.checked = v : e.value = v };
   set('f-title', cfg.title); set('f-w', cfg.weights.join(', ')); set('f-xn', cfg.xName); set('f-xu', cfg.xUnit); set('f-yn', cfg.yName); set('f-yu', cfg.yUnit);
   set('f-xmax', cfg.xMax); set('f-ymax', cfg.yMax); set('f-auto', cfg.mode === 'auto'); set('f-hand', cfg.mode === 'hand');
-  set('f-pa', cfg.plot !== 'hand'); set('f-ph', cfg.plot === 'hand'); set('f-fo', cfg.fit !== 'linear'); set('f-fl', cfg.fit === 'linear'); set('f-reveal', cfg.reveal); set('f-share', cfg.share); set('f-lock', cfg.lock); set('f-note', cfg.note);
+  set('f-pa', cfg.plot !== 'hand'); set('f-ph', cfg.plot === 'hand'); set('f-fo', cfg.fit !== 'linear'); set('f-fl', cfg.fit === 'linear'); set('f-reveal', cfg.reveal); set('f-share', cfg.share); set('f-groups', cfg.groups); set('f-lock', cfg.lock); set('f-note', cfg.note);
 }
 function readForm() {
   const ws = [...new Set(F('f-w').value.replace(/[０-９．]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).split(/[,、，\s]+/).filter(isNum).map(Number))].sort((a, b) => a - b).slice(0, 20);
   const pos = (id, d) => { const v = +F(id).value; return v > 0 ? v : d };
   cfg = {
     ...cfg, title: F('f-title').value || DEF.title, weights: ws.length ? ws : cfg.weights, xName: F('f-xn').value, xUnit: F('f-xu').value, yName: F('f-yn').value, yUnit: F('f-yu').value,
-    xMax: pos('f-xmax', cfg.xMax), yMax: pos('f-ymax', cfg.yMax), mode: F('f-hand').checked ? 'hand' : 'auto', fit: F('f-fl').checked ? 'linear' : 'origin', plot: F('f-ph').checked ? 'hand' : 'auto', reveal: F('f-reveal').checked, share: F('f-share').checked, lock: F('f-lock').checked, note: F('f-note').value
+    xMax: pos('f-xmax', cfg.xMax), yMax: pos('f-ymax', cfg.yMax), mode: F('f-hand').checked ? 'hand' : 'auto', fit: F('f-fl').checked ? 'linear' : 'origin', plot: F('f-ph').checked ? 'hand' : 'auto', reveal: F('f-reveal').checked, share: F('f-share').checked, groups: Math.max(1, Math.min(40, Math.round(+F('f-groups').value) || cfg.groups)), lock: F('f-lock').checked, note: F('f-note').value
   };
 }
 $('#form').addEventListener('input', () => { if (!cfgReady || !isT) return; readForm(); apply(); saveCfgD(cfg) });
@@ -283,9 +323,18 @@ function showView() {
   $('#modeBadge').hidden = !inRoom; if (!inRoom) $('#lockBadge').hidden = true;
   $('#tabs').hidden = !(inRoom && isT);
   document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-pressed', x.dataset.tab === tab));
-  if (!inRoom) { $('#set').hidden = $('#stu').hidden = $('#ov').hidden = true; return }
+  if (!inRoom) { $('#set').hidden = $('#stu').hidden = $('#ov').hidden = $('#stabs').hidden = true; return }
   if (isT) { $('#set').hidden = tab !== 'set'; $('#ov').hidden = tab !== 'ov'; $('#stu').hidden = tab !== 'stu' }
-  else { $('#set').hidden = true; $('#stu').hidden = false; $('#ov').hidden = !cfg.share }
+  else {
+    if (!cfg.share) stab = 'me';
+    $('#set').hidden = true; $('#stabs').hidden = !cfg.share;
+    document.querySelectorAll('#stabs button').forEach(x => x.setAttribute('aria-pressed', x.dataset.stab === stab));
+    $('#stu').hidden = stab !== 'me'; $('#ov').hidden = stab !== 'all';
+  }
+  // 班えらび（先生の「生徒の画面」でも同じ）
+  $('#pick').hidden = !!grp; $('#work').hidden = $('#grpBar').hidden = !grp;
+  if (!grp) $('#pickGrid').innerHTML = Array.from({ length: cfg.groups }, (_, i) => `<button data-g="g${i + 1}"${resReady ? '' : ' disabled'}>${i + 1}班</button>`).join('');
+  else $('#gName').textContent = glabel(grp);
 }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; tab = b.dataset.tab; showView() });
 
@@ -338,12 +387,14 @@ async function enterRoom() {
     $('#copyLink').onclick = async () => { try { await navigator.clipboard.writeText(link); status('リンクをコピーしました。') } catch { status(link) } };
   }
   onSnapshot(doc(fs, 'rooms', code), s => { clearTimeout(tm); if (s.exists()) cfg = { ...DEF, ...(s.data().cfg || {}) }; cfgReady = true; apply() }, err => { console.error(err); status('設定を読み込めませんでした。') });
-  onSnapshot(collection(fs, 'rooms', code, 'results'), s => { const n = {}; s.docs.forEach(d => { n[d.id] = d.data() }); results = n; renderOv() }, err => console.error(err));
-  try {
-    const s = await getDoc(doc(fs, 'rooms', code, 'results', me.uid));
-    if (s.exists()) { const d = s.data(); own = { name: d.name || '', values: { ...(d.values || {}) }, strokes: [...(d.strokes || [])] } }
-    ownReady = true; $('#sname').value = own.name; tblKey = ''; apply()
-  } catch (err) { console.error(err); status('自分の結果を読み込めませんでした。ページを開き直してください。') }
+  onSnapshot(collection(fs, 'rooms', code, 'results'), s => {
+    const n = {}; s.docs.forEach(d => { n[d.id] = d.data() }); results = n;
+    if (!resReady) {
+      resReady = true; let g = null; try { g = localStorage.getItem('grp-' + code) } catch { }
+      if (g && /^g\d+$/.test(g)) pickGroup(g); else showView();
+    } else applyGroup();
+    renderOv();
+  }, err => { console.error(err); status('結果を読み込めませんでした。') });
 }
 
 /* ---------- boot ---------- */

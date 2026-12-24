@@ -90,10 +90,16 @@ nav.tabs{display:flex;gap:8px;flex-wrap:wrap;padding-block:12px}
     <button data-tab="ov" aria-pressed="false">みんなの結果</button>
     <button data-tab="stu" aria-pressed="false">生徒の画面（確認用）</button>
   </nav>
+  <nav class="tabs" id="stabs" hidden>
+    <button data-stab="me" aria-pressed="true">自分の班</button>
+    <button data-stab="all" aria-pressed="false">みんなの結果</button>
+  </nav>
 </div>
 
 <style>
 .note{background:var(--card);border-left:5px solid var(--accent);padding:12px 16px;border-radius:8px;margin-bottom:16px;white-space:pre-wrap}
+.pickgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px}.pickgrid button{min-height:64px;font-size:22px}
+.grpbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:14px}.gname{font-family:"Zen Maru Gothic",sans-serif;font-size:30px;font-weight:900;color:var(--band)}
 .work{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:20px;align-items:start;padding-bottom:28px}
 @media(max-width:820px){.work{grid-template-columns:minmax(0,1fr)}}
 .card{background:var(--card);border-radius:14px;padding:16px}
@@ -125,9 +131,11 @@ table{border-collapse:collapse;width:100%}
 </style>
 <section id="stu" class="wrap" hidden>
   <div class="note" id="note" hidden></div>
-  <div class="work">
+  <div class="card" id="pick" hidden style="margin-bottom:28px"><h2>自分の班をえらんでください</h2><p class="hint" style="margin:0 0 14px">同じ班の人は、同じ表とグラフを使います。だれが入力しても、班の全員の画面に出ます。</p><div class="pickgrid" id="pickGrid"></div></div>
+  <div class="grpbar" id="grpBar" hidden><span class="gname" id="gName"></span><span class="hint" style="flex:1;margin:0">班のみんなで同じ表を使っています。だれが入力しても全員に反映されます。</span><button id="chgGrp">班を変える</button></div>
+  <div class="work" id="work">
     <div class="card">
-      <label class="f">班・名前<input type="text" id="sname" placeholder="例：3班 山田・佐藤" maxlength="40" disabled></label>
+      <label class="f">メンバーの名前（なくてもOK）<input type="text" id="sname" placeholder="例：山田・佐藤・鈴木" maxlength="40" disabled></label>
       <h2>結果の表</h2>
       <table id="tbl"><thead><tr><th id="thx"></th><th id="thy"></th></tr></thead><tbody></tbody></table>
       <p id="kout"></p>
@@ -215,6 +223,7 @@ table{border-collapse:collapse;width:100%}
       <h2>生徒の画面</h2>
       <label class="opt"><input type="checkbox" id="f-share"><div><b>みんなの結果を見せる</b><span>他の班の表とグラフが生徒の画面の下に出ます。</span></div></label>
       <label class="opt"><input type="checkbox" id="f-lock"><div><b>入力を締め切る</b><span>表の入力と線を引くのを止めます。</span></div></label>
+      <label class="f">班の数<input type="number" id="f-groups" min="1" max="40" step="1"></label>
       <label class="f">生徒へのメッセージ<textarea id="f-note" rows="3" maxlength="300" placeholder="例：0 g のときの長さを基準にして、伸びを書こう"></textarea></label>
       <button type="button" id="clrAll">全員の結果を消去</button>
     </div>

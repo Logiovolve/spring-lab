@@ -22,15 +22,16 @@ service cloud.firestore {
         return get(/databases/$(database)/documents/rooms/$(code)).data.owner;
       }
 
-      // 生徒（班）ごとの結果。書けるのは本人だけ。消せるのは本人と先生。
-      match /results/{uid} {
+      // 班ごとの結果（results/g1, g2, …）。同じ授業の参加者ならだれでも書ける。消せるのは先生だけ。
+      // （古い形式：生徒ごとの記録 results/{uid} も本人は書ける）
+      match /results/{gid} {
         allow read: if signedIn();
         allow create, update: if signedIn()
-          && request.auth.uid == uid
+          && (gid.matches('^g[0-9]{1,2}$') || request.auth.uid == gid)
           && exists(/databases/$(database)/documents/rooms/$(code))
           && request.resource.data.keys().hasOnly(['name', 'values', 'strokes', 'at'])
-          && request.resource.data.strokes.size() <= 60;
-        allow delete: if signedIn() && (request.auth.uid == uid || roomOwner() == request.auth.uid);
+          && (!('strokes' in request.resource.data) || request.resource.data.strokes.size() <= 80);
+        allow delete: if signedIn() && (request.auth.uid == gid || roomOwner() == request.auth.uid);
       }
     }
   }
