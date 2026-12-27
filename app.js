@@ -349,12 +349,34 @@ async function googleLogin() {
 $('#gLogin').onclick = googleLogin;
 $('#tLogin').onclick = async () => { await googleLogin(); location.reload() };
 $('#logout').onclick = async () => { await signOut(auth); location.href = './' };
+const randCode = () => Array.from(crypto.getRandomValues(new Uint32Array(6)), v => CODE_CHARS[v % CODE_CHARS.length]).join('');
+/* ---------- 授業コードを変える（設定は引き継ぐ。古いコードでは入れなくなる） ---------- */
+$('#chgCode').onclick = () => { $('#codeForm').hidden = false; $('#newCode').value = randCode(); $('#newCode').focus() };
+$('#codeCancel').onclick = () => { $('#codeForm').hidden = true };
+$('#codeRand').onclick = () => { $('#newCode').value = randCode() };
+$('#codeForm').addEventListener('submit', async e => {
+  e.preventDefault(); if (!isT) return;
+  const c = $('#newCode').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (c.length !== 6) { status('授業コードは英数字6文字にしてください。'); return }
+  if (c === code) { $('#codeForm').hidden = true; return }
+  const btn = $('#codeOk'); btn.disabled = true; btn.textContent = '変更中…';
+  try {
+    if ((await getDoc(doc(fs, 'rooms', c))).exists()) { status('そのコードはもう使われています。別のコードにしてください。'); return }
+    await flushPatch();
+    await setDoc(doc(fs, 'rooms', c), { owner: me.uid, cfg, createdAt: serverTimestamp() });
+    if ($('#keepRes').checked) for (const [id, r] of Object.entries(results)) if (/^g\d+$/.test(id)) await setDoc(doc(fs, 'rooms', c, 'results', id), { name: r.name || '', values: r.values || {}, strokes: r.strokes || [], at: Date.now() });
+    await deleteDoc(doc(fs, 'rooms', code));
+    try { const g = localStorage.getItem('grp-' + code); if (g) localStorage.setItem('grp-' + c, g) } catch { }
+    go(c);
+  } catch (err) { console.error(err); status('コードを変えられませんでした。') }
+  finally { btn.disabled = false; btn.textContent = '変更する' }
+});
 $('#newRoom').onclick = async () => {
   if (!me || me.isAnonymous) return;
   try {
     let c = '';
     for (let n = 0; n < 5; n++) {
-      c = Array.from(crypto.getRandomValues(new Uint32Array(6)), v => CODE_CHARS[v % CODE_CHARS.length]).join('');
+      c = randCode();
       if (!(await getDoc(doc(fs, 'rooms', c))).exists()) break;
     }
     await setDoc(doc(fs, 'rooms', c), { owner: me.uid, cfg: DEF, createdAt: serverTimestamp() });
@@ -387,7 +409,12 @@ async function enterRoom() {
     $('#rCode').textContent = code; $('#rLink').textContent = link;
     $('#copyLink').onclick = async () => { try { await navigator.clipboard.writeText(link); status('リンクをコピーしました。') } catch { status(link) } };
   }
-  onSnapshot(doc(fs, 'rooms', code), s => { clearTimeout(tm); if (s.exists()) cfg = { ...DEF, ...(s.data().cfg || {}) }; cfgReady = true; apply() }, err => { console.error(err); status('設定を読み込めませんでした。') });
+  onSnapshot(doc(fs, 'rooms', code), s => {
+    clearTimeout(tm);
+    // 先生がコードを変えた（または授業を消した）ら、古いコードの画面は閉じる
+    if (!s.exists()) { if (cfgReady && !isT) { code = null; cfgReady = false; ownReady = false; grp = null; history.replaceState(null, '', location.pathname); status('授業コードが変わりました。先生から新しいコードを聞いて、入り直してください。'); showHome() } return }
+    cfg = { ...DEF, ...(s.data().cfg || {}) }; cfgReady = true; apply()
+  }, err => { console.error(err); status('設定を読み込めませんでした。') });
   onSnapshot(collection(fs, 'rooms', code, 'results'), s => {
     const n = {}; s.docs.forEach(d => { n[d.id] = d.data() }); results = n;
     if (!resReady) {

@@ -82,7 +82,14 @@ nav.tabs{display:flex;gap:8px;flex-wrap:wrap;padding-block:12px}
     </div>
   </div>
 </section>
-<div class="wrap" id="barWrap" hidden><div class="bar"><span>授業コード</span><span class="code" id="rCode"></span><span class="link" id="rLink"></span><button id="copyLink">リンクをコピー</button></div></div>
+<div class="wrap" id="barWrap" hidden><div class="bar"><span>授業コード</span><span class="code" id="rCode"></span><span class="link" id="rLink"></span><button id="copyLink">リンクをコピー</button><button id="chgCode">コードを変える</button></div>
+  <form class="bar" id="codeForm" hidden>
+    <label class="f" style="margin:0;flex:1;min-width:200px">新しい授業コード（英数字6文字）<input type="text" id="newCode" class="big" maxlength="6" autocomplete="off"></label>
+    <button type="button" id="codeRand">自動で作る</button>
+    <label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="keepRes" style="width:20px;height:20px">今の班の結果も引き継ぐ</label>
+    <span class="hint" style="flex-basis:100%;margin:0">設定はそのまま引き継ぎます。変更すると古いコードでは入れなくなり、開いている生徒の画面はトップに戻ります。</span>
+    <button class="primary" id="codeOk">変更する</button><button type="button" id="codeCancel">やめる</button>
+  </form></div>
 <div class="wrap">
   <div id="status"></div>
   <nav class="tabs" id="tabs" hidden>
