@@ -236,7 +236,8 @@ $('#tbl').addEventListener('input', e => {
   else { i.setAttribute('aria-invalid', 'true'); return }
   own.values = { ...own.values }; renderOwn()
 });
-$('#tbl').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id?.startsWith('v-')) { e.preventDefault(); const n = $('#v-' + (+e.target.id.slice(2) + 1)); n ? n.focus() : e.target.blur() } });
+// Enter は入力の確定だけ（次の欄へは移らない）。日本語入力の変換確定の Enter には何もしない。
+$('#tbl').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && e.target.id?.startsWith('v-')) { e.preventDefault(); e.target.blur() } });
 $('#sname').addEventListener('input', e => { own.name = e.target.value; queue({ name: own.name }) });
 $('#pickGrid').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b) pickGroup(b.dataset.g) });
 $('#chgGrp').onclick = () => { flushPatch(); grp = null; ownReady = false; try { localStorage.removeItem('grp-' + code) } catch { } apply() };
