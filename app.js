@@ -342,14 +342,16 @@ function showView() {
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; tab = b.dataset.tab; showView() });
 
 /* ---------- home: join / teacher login ---------- */
-const go = c => { location.href = '?c=' + encodeURIComponent(c) };
-$('#joinF').addEventListener('submit', e => { e.preventDefault(); const c = $('#joinCode').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length === 6) go(c); else status('授業コードは6文字です。') });
+// ?s=1 が付いたリンク（生徒用リンク・コードで参加）は、先生がログインしていても必ず生徒の画面で開く
+const STUDENT = new URLSearchParams(location.search).get('s') === '1';
+const go = (c, student) => { location.href = '?c=' + encodeURIComponent(c) + (student ? '&s=1' : '') };
+$('#joinF').addEventListener('submit', e => { e.preventDefault(); const c = $('#joinCode').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length === 6) go(c, true); else status('授業コードは6文字です。') });
 async function googleLogin() {
   try { if (auth.currentUser?.isAnonymous) await signOut(auth); await signInWithPopup(auth, new GoogleAuthProvider()) }
   catch (err) { console.error(err); status('ログインできませんでした：' + (err.code || '')) }
 }
 $('#gLogin').onclick = googleLogin;
-$('#tLogin').onclick = async () => { await googleLogin(); location.reload() };
+
 $('#logout').onclick = async () => { await signOut(auth); location.href = './' };
 const randCode = () => Array.from(crypto.getRandomValues(new Uint32Array(6)), v => CODE_CHARS[v % CODE_CHARS.length]).join('');
 /* ---------- 授業コードを変える（設定は引き継ぐ。古いコードでは入れなくなる） ---------- */
@@ -439,10 +441,14 @@ async function enterRoom() {
   const tm = setTimeout(() => status('接続に時間がかかっています…'), 10000);
   const snap = await getDoc(doc(fs, 'rooms', code)).catch(() => null);
   if (!snap || !snap.exists()) { clearTimeout(tm); code = null; status('その授業コードは見つかりませんでした。'); showHome(); return }
-  isT = !me.isAnonymous && snap.data().owner === me.uid;
+  const owner = !me.isAnonymous && snap.data().owner === me.uid;
+  isT = owner && !STUDENT;
+  // 先生が生徒用リンクを開いたときは、下に「先生の画面に戻る」を出す
+  $('#tLogin').textContent = owner ? '先生の画面に戻る' : '先生としてログイン';
+  $('#tLogin').onclick = owner ? () => go(code) : async () => { await googleLogin(); location.reload() };
   $('#role').textContent = isT ? '先生用画面' : '生徒用画面';
   if (isT) {
-    const link = location.origin + location.pathname + '?c=' + code;
+    const link = location.origin + location.pathname + '?c=' + code + '&s=1';
     $('#rCode').textContent = code; $('#rLink').textContent = link;
     $('#copyLink').onclick = async () => { try { await navigator.clipboard.writeText(link); status('リンクをコピーしました。') } catch { status(link) } };
   }
