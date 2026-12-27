@@ -276,15 +276,17 @@ const F = id => document.getElementById(id);
 function fillForm() {
   const set = (id, v) => { const e = F(id); if (e !== document.activeElement) e.type === 'checkbox' || e.type === 'radio' ? e.checked = v : e.value = v };
   set('f-title', cfg.title); set('f-w', cfg.weights.join(', ')); set('f-xn', cfg.xName); set('f-xu', cfg.xUnit); set('f-yn', cfg.yName); set('f-yu', cfg.yUnit);
-  set('f-xmax', cfg.xMax); set('f-ymax', cfg.yMax); set('f-auto', cfg.mode === 'auto'); set('f-hand', cfg.mode === 'hand');
-  set('f-pa', cfg.plot !== 'hand'); set('f-ph', cfg.plot === 'hand'); set('f-fo', cfg.fit !== 'linear'); set('f-fl', cfg.fit === 'linear'); set('f-reveal', cfg.reveal); set('f-share', cfg.share); set('f-groups', cfg.groups); set('f-lock', cfg.lock); set('f-note', cfg.note);
+  set('f-xmax', cfg.xMax); set('f-ymax', cfg.yMax); set('f-flow-' + (cfg.plot === 'hand' ? 'h' : 'a') + (cfg.mode === 'hand' ? 'h' : 'a'), true);
+  set('f-fo', cfg.fit !== 'linear'); set('f-fl', cfg.fit === 'linear'); set('f-reveal', cfg.reveal); set('f-share', cfg.share); set('f-groups', cfg.groups); set('f-lock', cfg.lock); set('f-note', cfg.note);
 }
+// 「生徒がやること」：点の打ち方-直線の引き方（例 hand-auto = 点は生徒・直線は自動）
+const flow = () => document.querySelector('input[name=flow]:checked')?.value || `${cfg.plot}-${cfg.mode}`;
 function readForm() {
   const ws = [...new Set(F('f-w').value.replace(/[０-９．]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).split(/[,、，\s]+/).filter(isNum).map(Number))].sort((a, b) => a - b).slice(0, 20);
   const pos = (id, d) => { const v = +F(id).value; return v > 0 ? v : d };
   cfg = {
     ...cfg, title: F('f-title').value || DEF.title, weights: ws.length ? ws : cfg.weights, xName: F('f-xn').value, xUnit: F('f-xu').value, yName: F('f-yn').value, yUnit: F('f-yu').value,
-    xMax: pos('f-xmax', cfg.xMax), yMax: pos('f-ymax', cfg.yMax), mode: F('f-hand').checked ? 'hand' : 'auto', fit: F('f-fl').checked ? 'linear' : 'origin', plot: F('f-ph').checked ? 'hand' : 'auto', reveal: F('f-reveal').checked, share: F('f-share').checked, groups: Math.max(1, Math.min(40, Math.round(+F('f-groups').value) || cfg.groups)), lock: F('f-lock').checked, note: F('f-note').value
+    xMax: pos('f-xmax', cfg.xMax), yMax: pos('f-ymax', cfg.yMax), mode: flow().split('-')[1], fit: F('f-fl').checked ? 'linear' : 'origin', plot: flow().split('-')[0], reveal: F('f-reveal').checked, share: F('f-share').checked, groups: Math.max(1, Math.min(40, Math.round(+F('f-groups').value) || cfg.groups)), lock: F('f-lock').checked, note: F('f-note').value
   };
 }
 $('#form').addEventListener('input', () => { if (!cfgReady || !isT) return; readForm(); apply(); saveCfgD(cfg) });

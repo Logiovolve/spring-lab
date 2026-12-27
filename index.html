@@ -191,49 +191,101 @@ table{border-collapse:collapse;width:100%}
 </section>
 
 <style>
-.setgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px;padding-bottom:28px}
-.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
-.opt{display:flex;gap:12px;align-items:flex-start;padding:12px;border-radius:10px;border:1.5px solid var(--line);background:var(--paper);margin-bottom:10px;cursor:pointer}
-.opt input{width:22px;height:22px;margin:2px 0 0;flex:none;accent-color:var(--band)}
-.opt b{display:block}.opt span{font-size:14px;color:var(--muted)}
+#set{padding-bottom:36px}
+.sstep{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;padding:20px 0;border-top:1px solid var(--line)}
+.sstep:first-child{border-top:0;padding-top:4px}
+.snum{width:40px;height:40px;border-radius:50%;background:var(--band);color:#fff;display:grid;place-items:center;font:900 20px "Zen Maru Gothic",sans-serif}
+.sstep h2{font-size:22px;margin:6px 0 4px}.sstep>div>p.hint{margin:0 0 12px}
+.switches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px}
+.sw{display:flex;gap:12px;align-items:center;padding:14px;border-radius:12px;border:1.5px solid var(--line);background:var(--paper);cursor:pointer}
+.sw input{appearance:none;-webkit-appearance:none;flex:none;width:52px;height:30px;border-radius:99px;background:var(--line);position:relative;cursor:pointer;margin:0;transition:background .15s}
+.sw input::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .15s}
+.sw input:checked{background:var(--band)}.sw input:checked::after{left:25px}
+.sw input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.sw b{display:block}.sw span{font-size:13px;color:var(--muted)}
+.flows{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
+.flow{position:relative;display:block;padding:14px 14px 14px 46px;border-radius:12px;border:2px solid var(--line);background:var(--paper);cursor:pointer}
+.flow input{position:absolute;left:14px;top:16px;width:20px;height:20px;margin:0;accent-color:var(--band)}
+.flow:has(input:checked){border-color:var(--band);background:light-dark(#eef2fc,#1a2850)}
+.flow b{display:block;font-size:17px}.flow span{font-size:13px;color:var(--muted)}
+.flow .tag{display:inline-block;margin-top:6px;font-size:12px;font-weight:700;color:var(--band)}
+.seg{display:inline-flex;border:1.5px solid var(--line);border-radius:10px;overflow:hidden;margin-top:14px;flex-wrap:wrap}
+.seg label{display:flex;align-items:center;gap:6px;padding:10px 14px;cursor:pointer;font-weight:700;background:var(--paper)}
+.seg label+label{border-left:1.5px solid var(--line)}
+.seg input{accent-color:var(--band);width:18px;height:18px;margin:0}
+.seg label:has(input:checked){background:light-dark(#eef2fc,#1a2850);color:var(--band)}
+.prep{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:0 14px}
+@media(max-width:600px){.prep{grid-template-columns:minmax(0,1fr)}}
+details.more{margin-top:6px;border:1.5px solid var(--line);border-radius:12px;background:var(--paper)}
+details.more summary{cursor:pointer;padding:12px 14px;font-weight:700;min-height:44px}
+details.more>div{padding:0 14px 14px}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 10px}
+.danger{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:18px;font-size:13px;color:var(--muted)}
 #clrAll.warn{background:var(--accent);color:#fff;border-color:var(--accent)}
 </style>
 <section id="set" class="wrap" hidden>
-  <form class="setgrid" id="form">
-    <div class="card">
-      <h2>実験の内容</h2>
-      <label class="f">タイトル<input type="text" id="f-title" maxlength="60"></label>
-      <label class="f">おもりの値（カンマ区切り）<input type="text" id="f-w" placeholder="0, 10, 20, 30, 40, 50"></label>
-      <div class="row2">
-        <label class="f">横軸の名前<input type="text" id="f-xn" maxlength="20"></label>
-        <label class="f">単位<input type="text" id="f-xu" maxlength="8"></label>
-        <label class="f">縦軸の名前<input type="text" id="f-yn" maxlength="20"></label>
-        <label class="f">単位<input type="text" id="f-yu" maxlength="8"></label>
-        <label class="f">横軸の最大<input type="number" id="f-xmax" min="0" step="any"></label>
-        <label class="f">縦軸の最大<input type="number" id="f-ymax" min="0" step="any"></label>
+  <form id="form">
+
+    <div class="sstep">
+      <div class="snum">1</div>
+      <div>
+        <h2>授業中に切りかえる</h2>
+        <p class="hint">押すとすぐ生徒の画面に反映されます。</p>
+        <div class="switches">
+          <label class="sw"><input type="checkbox" id="f-lock"><div><b>入力を締め切る</b><span>表の入力と、点・線をかくのを止める</span></div></label>
+          <label class="sw"><input type="checkbox" id="f-share"><div><b>みんなの結果を見せる</b><span>生徒の画面に「みんなの結果」タブが出る</span></div></label>
+          <label class="sw"><input type="checkbox" id="f-reveal"><div><b>答え合わせ</b><span>正しい点（白抜き）と直線（点線）・式を重ねる</span></div></label>
+        </div>
       </div>
-      <button type="button" id="fitAxes">軸をデータに合わせる</button>
     </div>
-    <div class="card">
-      <h2>グラフの種類</h2>
-      <label class="opt"><input type="radio" name="mode" value="auto" id="f-auto"><div><b>自動で描く</b><span>表に入れると点が打たれ、直線も自動で引かれます（種類は下で選べます）。</span></div></label>
-      <label class="opt"><input type="radio" name="mode" value="hand" id="f-hand"><div><b>生徒が手で引く</b><span>点は自動。直線は生徒がペンと定規で引きます。</span></div></label>
-      <h2 style="margin-top:18px">点の打ち方</h2>
-      <label class="opt"><input type="radio" name="plot" value="auto" id="f-pa"><div><b>自動で打つ</b><span>表に入れた値の点が、グラフに自動で出ます。</span></div></label>
-      <label class="opt"><input type="radio" name="plot" value="hand" id="f-ph"><div><b>生徒が打つ</b><span>生徒が表を見て、グラフを押して点を打ちます。答え合わせをオンにすると、正しい位置が白抜きの丸で重なります。</span></div></label>
-      <h2 style="margin-top:18px">直線の種類</h2>
-      <label class="opt"><input type="radio" name="fit" value="origin" id="f-fo"><div><b>原点を通る直線</b><span>y = ax。ばねの伸びは力に比例する、という考え方の線です。</span></div></label>
-      <label class="opt"><input type="radio" name="fit" value="linear" id="f-fl"><div><b>近似直線</b><span>y = ax + b。測った点にいちばん近くなるように引いた線（最小二乗法）です。</span></div></label>
-      <label class="opt"><input type="checkbox" id="f-reveal"><div><b>答え合わせ</b><span>手で引くモードでも、自動の直線（点線）と式を重ねて見せます。</span></div></label>
+
+    <div class="sstep">
+      <div class="snum">2</div>
+      <div>
+        <h2>生徒がやること</h2>
+        <p class="hint">生徒はいつも表に値を書きます。そのあとグラフで何をするかを選びます。</p>
+        <div class="flows">
+          <label class="flow"><input type="radio" name="flow" value="auto-auto" id="f-flow-aa"><b>表を書くだけ</b><span>点も直線も自動でグラフに出る</span></label>
+          <label class="flow"><input type="radio" name="flow" value="auto-hand" id="f-flow-ah"><b>直線を引く</b><span>点は自動。直線はペンと定規で引く</span></label>
+          <label class="flow"><input type="radio" name="flow" value="hand-auto" id="f-flow-ha"><b>点を打つ</b><span>点はグラフを押して打つ。直線は自動</span></label>
+          <label class="flow"><input type="radio" name="flow" value="hand-hand" id="f-flow-hh"><b>点も直線もかく</b><span>紙のグラフと同じ。点を打って、直線を引く</span><span class="tag">いちばん手でかく</span></label>
+        </div>
+        <div class="seg" role="radiogroup" aria-label="自動の直線・答え合わせの直線">
+          <label><input type="radio" name="fit" value="origin" id="f-fo">原点を通る直線 y = ax</label>
+          <label><input type="radio" name="fit" value="linear" id="f-fl">近似直線 y = ax + b</label>
+        </div>
+        <p class="hint" style="margin:6px 0 0">自動で出る直線と、答え合わせの点線の種類です。</p>
+      </div>
     </div>
-    <div class="card">
-      <h2>生徒の画面</h2>
-      <label class="opt"><input type="checkbox" id="f-share"><div><b>みんなの結果を見せる</b><span>他の班の表とグラフが生徒の画面の下に出ます。</span></div></label>
-      <label class="opt"><input type="checkbox" id="f-lock"><div><b>入力を締め切る</b><span>表の入力と線を引くのを止めます。</span></div></label>
-      <label class="f">班の数<input type="number" id="f-groups" min="1" max="40" step="1"></label>
-      <label class="f">生徒へのメッセージ<textarea id="f-note" rows="3" maxlength="300" placeholder="例：0 g のときの長さを基準にして、伸びを書こう"></textarea></label>
-      <button type="button" id="clrAll">全員の結果を消去</button>
+
+    <div class="sstep">
+      <div class="snum">3</div>
+      <div>
+        <h2>実験の準備</h2>
+        <div class="prep">
+          <label class="f">おもりの値（カンマ区切り）<input type="text" id="f-w" placeholder="0, 10, 20, 30, 40, 50"></label>
+          <label class="f">班の数<input type="number" id="f-groups" min="1" max="40" step="1"></label>
+        </div>
+        <label class="f">生徒へのメッセージ<textarea id="f-note" rows="2" maxlength="300" placeholder="例：0 g のときの長さを基準にして、伸びを書こう"></textarea></label>
+        <details class="more">
+          <summary>タイトルとグラフの軸（ふだんはそのままでOK）</summary>
+          <div>
+            <label class="f">タイトル<input type="text" id="f-title" maxlength="60"></label>
+            <div class="row2">
+              <label class="f">横軸の名前<input type="text" id="f-xn" maxlength="20"></label>
+              <label class="f">単位<input type="text" id="f-xu" maxlength="8"></label>
+              <label class="f">縦軸の名前<input type="text" id="f-yn" maxlength="20"></label>
+              <label class="f">単位<input type="text" id="f-yu" maxlength="8"></label>
+              <label class="f">横軸の最大<input type="number" id="f-xmax" min="0" step="any"></label>
+              <label class="f">縦軸の最大<input type="number" id="f-ymax" min="0" step="any"></label>
+            </div>
+            <button type="button" id="fitAxes">軸をデータに合わせる</button>
+          </div>
+        </details>
+        <div class="danger"><button type="button" id="clrAll">全員の結果を消去</button><span>授業をやり直すときに。消した結果は戻せません。</span></div>
+      </div>
     </div>
+
   </form>
 </section>
 
