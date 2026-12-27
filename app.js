@@ -325,7 +325,7 @@ function showView() {
   $('#tabs').hidden = !(inRoom && isT);
   document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-pressed', x.dataset.tab === tab));
   if (!inRoom) { $('#set').hidden = $('#stu').hidden = $('#ov').hidden = $('#stabs').hidden = true; return }
-  if (isT) { $('#set').hidden = tab !== 'set'; $('#ov').hidden = tab !== 'ov'; $('#stu').hidden = tab !== 'stu' }
+  if (isT) { $('#stabs').hidden = true; $('#set').hidden = tab !== 'set'; $('#ov').hidden = tab !== 'ov'; $('#stu').hidden = tab !== 'stu' }
   else {
     if (!cfg.share) stab = 'me';
     $('#set').hidden = true; $('#stabs').hidden = !cfg.share;
