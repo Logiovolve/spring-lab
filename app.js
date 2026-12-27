@@ -373,29 +373,64 @@ $('#codeForm').addEventListener('submit', async e => {
   } catch (err) { console.error(err); status('コードを変えられませんでした。') }
   finally { btn.disabled = false; btn.textContent = '変更する' }
 });
-$('#newRoom').onclick = async () => {
-  if (!me || me.isAnonymous) return;
-  try {
-    let c = '';
-    for (let n = 0; n < 5; n++) {
-      c = randCode();
-      if (!(await getDoc(doc(fs, 'rooms', c))).exists()) break;
-    }
-    await setDoc(doc(fs, 'rooms', c), { owner: me.uid, cfg: DEF, createdAt: serverTimestamp() });
-    go(c);
-  } catch (err) { console.error(err); status('授業を作れませんでした。') }
-};
+/* ---------- 先生のホーム：Word のような「新規作成」と「最近の授業」 ---------- */
+let myRooms = [], newBase = null;
+async function createRoom(base, title) {
+  let c = '';
+  for (let n = 0; n < 5; n++) { c = randCode(); if (!(await getDoc(doc(fs, 'rooms', c))).exists()) break }
+  await setDoc(doc(fs, 'rooms', c), { owner: me.uid, cfg: { ...DEF, ...base, title: title || DEF.title, lock: false }, createdAt: serverTimestamp() });
+  return c;
+}
+function openNew(base, what, title) {
+  newBase = base; $('#newWhat').textContent = what; $('#newTitle').value = title;
+  $('#newForm').hidden = false; $('#newTitle').focus(); $('#newTitle').select();
+}
+document.querySelector('.tiles').addEventListener('click', e => {
+  const t = e.target.closest('[data-new]'); if (!t) return;
+  if (t.dataset.new === 'last' && myRooms[0]) openNew(myRooms[0].cfg, '前回の設定の授業', myRooms[0].cfg.title || DEF.title);
+  else openNew({}, '白紙の授業', DEF.title);
+});
+$('#newCancel').onclick = () => { $('#newForm').hidden = true };
+$('#newForm').addEventListener('submit', async e => {
+  e.preventDefault(); if (!me || me.isAnonymous) return;
+  const b = $('#newOk'); b.disabled = true; b.textContent = '作成中…';
+  try { go(await createRoom(newBase || {}, $('#newTitle').value.trim())) }
+  catch (err) { console.error(err); status('授業を作れませんでした。'); b.disabled = false; b.textContent = '作成' }
+});
+let delT = 0, delId = '';
+$('#roomsT').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const r = myRooms.find(x => x.id === b.dataset.id); if (!r) return;
+  if (b.dataset.act === 'open') { go(r.id); return }
+  if (b.dataset.act === 'copy') { openNew(r.cfg, '「' + (r.cfg.title || DEF.title) + '」の複製', (r.cfg.title || DEF.title) + '（コピー）'); return }
+  if (b.dataset.act === 'del') {
+    if (delId !== r.id || Date.now() - delT > 4000) { delId = r.id; delT = Date.now(); b.classList.add('warn'); b.textContent = '本当に消す？'; setTimeout(() => { b.classList.remove('warn'); b.textContent = '削除' }, 4000); return }
+    b.disabled = true; b.textContent = '削除中…';
+    try {
+      const rs = await getDocs(collection(fs, 'rooms', r.id, 'results'));
+      for (const d of rs.docs) await deleteDoc(d.ref);
+      await deleteDoc(doc(fs, 'rooms', r.id));
+      status('「' + (r.cfg.title || DEF.title) + '」を削除しました。'); showHome();
+    } catch (err) { console.error(err); status('削除できませんでした。'); b.disabled = false; b.textContent = '削除' }
+  }
+});
+$('#newFromRoom').onclick = () => { location.href = './#new' };
 async function showHome() {
   showView();
   const signedT = me && !me.isAnonymous;
   $('#role').textContent = signedT ? '先生' : 'ようこそ';
   $('#tOut').hidden = signedT; $('#tIn').hidden = !signedT;
+  $('#homeGrid').classList.toggle('teacher', !!signedT); $('#tHead').textContent = signedT ? '先生の授業' : '先生：授業を作る';
   if (!signedT) return;
   $('#tWho').textContent = (me.displayName || me.email || '') + ' でログイン中';
   try {
     const q = await getDocs(query(collection(fs, 'rooms'), where('owner', '==', me.uid)));
-    const rows = q.docs.map(d => ({ id: d.id, t: d.data().cfg?.title || DEF.title, at: d.data().createdAt?.toMillis?.() || 0 })).sort((a, b) => b.at - a.at);
-    $('#rooms').innerHTML = rows.map(r => `<li><a href="?c=${encodeURIComponent(r.id)}"><span>${esc(r.t)}</span><b>${esc(r.id)}</b></a></li>`).join('');
+    myRooms = q.docs.map(d => ({ id: d.id, cfg: d.data().cfg || {}, at: d.data().createdAt?.toMillis?.() || 0 })).sort((a, b) => b.at - a.at);
+    const day = ms => { if (!ms) return ''; const d = new Date(ms); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}` };
+    $('#roomsEmpty').hidden = myRooms.length > 0; $('#roomsT').hidden = !myRooms.length;
+    $('#roomsT').innerHTML = myRooms.length ? '<thead><tr><th>授業の名前</th><th>授業コード</th><th>作成日</th><th></th></tr></thead><tbody>' + myRooms.map(r => `<tr><td class="t"><a href="?c=${encodeURIComponent(r.id)}">${esc(r.cfg.title || DEF.title)}</a></td><td class="c">${esc(r.id)}</td><td>${esc(day(r.at))}</td><td class="a"><button data-act="open" data-id="${esc(r.id)}">開く</button><button data-act="copy" data-id="${esc(r.id)}">複製</button><button data-act="del" data-id="${esc(r.id)}">削除</button></td></tr>`).join('') + '</tbody>' : '';
+    $('#tileLast').hidden = !myRooms.length; $('#lastName').textContent = myRooms[0] ? '「' + (myRooms[0].cfg.title || DEF.title) + '」と同じ設定' : '';
+    if (location.hash === '#new') { history.replaceState(null, '', location.pathname); openNew({}, '白紙の授業', DEF.title) }
   } catch (err) { console.error(err) }
 }
 
